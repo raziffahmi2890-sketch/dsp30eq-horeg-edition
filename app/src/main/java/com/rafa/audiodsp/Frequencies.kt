@@ -1,46 +1,49 @@
 package com.rafa.audiodsp
 
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * Label frekuensi untuk 10 band EQ DynamicsProcessing serta 60 band EQ konsol.
- * 60 fader UI dipetakan ke 10 band engine (6 fader per band).
+ * Frekuensi standar ISO 1/3-oktaf untuk 30 band EQ global (25 Hz - 20 kHz).
  */
 object Frequencies {
-    private val labels = listOf(
-        "31", "62", "125", "250", "500",
-        "1K", "2K", "4K", "8K", "16K"
+    const val BAND_COUNT = 30
+
+    /** Frekuensi pusat ISO 1/3-oktaf dalam Hz, terurut rendah ke tinggi. */
+    val iso30: List<Float> = listOf(
+        25f, 31.5f, 40f, 50f, 63f, 80f, 100f, 125f, 160f, 200f,
+        250f, 315f, 400f, 500f, 630f, 800f, 1000f, 1250f, 1600f, 2000f,
+        2500f, 3150f, 4000f, 5000f, 6300f, 8000f, 10000f, 12500f, 16000f, 20000f
     )
 
-    val all: List<String> get() = labels
+    val labels30: List<String> = iso30.map(::formatFrequency)
 
-    operator fun get(index: Int): String = labels[index]
+    /** 30 band frekuensi; dipertahankan sebagai alias untuk kompatibilitas. */
+    val eq30: List<Float> get() = iso30
+
+    val all: List<String> get() = labels30
+
+    operator fun get(index: Int): String = labels30[index]
 
     fun getOrElse(index: Int, defaultValue: () -> String): String =
-        labels.getOrNull(index) ?: defaultValue()
+        labels30.getOrNull(index) ?: defaultValue()
 
-    /** 60 titik frekuensi log-spaced dari 20 Hz sampai 20 kHz. */
-    val eq60: List<Float> = List(60) { index ->
-        20f * (20000f / 20f).pow(index / 59f)
-    }
+    fun frequency(index: Int): Float = iso30.getOrElse(index) { 1000f }
 
-    /** Label ringkas untuk setiap band EQ 60 (mis. 20, 63, 125, 1K, 12K). */
-    val eq60Labels: List<String> = eq60.map(::formatFrequency)
+    fun label(index: Int): String = labels30.getOrElse(index) { "" }
 
-    fun eq60Label(index: Int): String = eq60Labels.getOrElse(index) { "" }
+    fun eq30Label(index: Int): String = label(index)
 
     private fun formatFrequency(freq: Float): String = when {
         freq >= 1000f -> {
             val k = freq / 1000f
-            if (k >= 10f || abs(k - k.roundToInt()) < 0.05f) {
+            if (k >= 10f || kotlin.math.abs(k - k.roundToInt()) < 0.05f) {
                 "${k.roundToInt()}K"
             } else {
                 String.format(Locale.US, "%.1fK", k)
             }
         }
-        else -> freq.roundToInt().toString()
+        kotlin.math.abs(freq - freq.roundToInt()) < 0.05f -> freq.roundToInt().toString()
+        else -> String.format(Locale.US, "%.1f", freq)
     }
 }
