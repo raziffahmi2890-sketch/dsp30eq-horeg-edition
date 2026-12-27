@@ -11,6 +11,11 @@ on:
         description: "Task or question for OpenCode"
         required: true
         type: string
+      agent:
+        description: "OpenCode agent to use (build, plan, reviewer)"
+        required: false
+        default: "build"
+        type: string
 
 concurrency:
   group: opencode-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
@@ -71,59 +76,157 @@ jobs:
           COMMENT_AUTHOR: ${{ github.event.comment.user.login || github.actor }}
           COMMENT_BODY: ${{ github.event.comment.body || '' }}
           DISPATCH_PROMPT: ${{ inputs.prompt || '' }}
+          DISPATCH_AGENT: ${{ inputs.agent || 'build' }}
         run: |
+          AGENT="$DISPATCH_AGENT"
+          REQUEST=""
+
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             REQUEST="$DISPATCH_PROMPT"
-            PROMPT=$(cat <<EOF
-          You are OpenCode, the AI copilot for the repository ${REPO}.
-
-          GitHub context:
-          - Event: ${EVENT_NAME} (Manual Run)
-          - Repository: ${REPO}
-          - Requested by: ${ACTOR}
-
-          User request:
-          ${REQUEST}
-
-          Instructions:
-          1. Read AGENTS.md (if it exists) and follow the project conventions.
-          2. If the request is a question, explanation, or review: investigate the repository and print a concise, helpful answer directly to the workflow log.
-          3. If the request asks for code changes: create a new branch named opencode/manual-${{ github.run_id }}, implement the changes, verify the build when possible, commit, push the branch, and open a pull request against the default branch with gh pr create.
-          4. If the request says this is a connectivity test or workflow test, do not use tools, do not modify files, and simply reply with the requested text.
-          5. Never print, commit, or expose secrets or tokens.
-          EOF
-          )
           else
             REQUEST="$COMMENT_BODY"
-            if [ -n "$ISSUE_NUMBER" ]; then
-              ITEM_NUMBER="$ISSUE_NUMBER"
-            else
-              ITEM_NUMBER="$PR_NUMBER"
-            fi
 
+            # Strip leading whitespace and the trigger command (/oc or /opencode).
+            REQUEST="$(printf '%s' "$REQUEST" | sed -E 's/^[[:space:]]+//')"
+            if [[ "$REQUEST" == /opencode || "$REQUEST" == /opencode[[:space:]]* ]]; then
+              REQUEST="${REQUEST#/opencode}"
+            elif [[ "$REQUEST" == /oc || "$REQUEST" == /oc[[:space:]]* ]]; then
+              REQUEST="${REQUEST#/oc}"
+            fi
+            REQUEST="$(printf '%s' "$REQUEST" | sed -E 's/^[[:space:]]+//')"
+
+            # Optional agent selection at the start of the request:
+            #   /oc reviewer ...
+            #   /oc agent:reviewer ...
+            #   /oc --agent reviewer ...
+            #   /oc @reviewer ...
+            AGENT=""
+            if [[ "$REQUEST" == --agent=* || "$REQUEST" == agent=* || "$REQUEST" == agent:* ]]; then
+              REST="${REQUEST#*=}"
+              if [ "$REST" = "$REQUEST" ]; then
+                REST="${REQUEST#*:}"
+              fi
+              FIRST="${REST%%[[:space:]]*}"
+              AGENT="$FIRST"
+              REQUEST="${REST#"$FIRST"}"
+            elif [[ "$REQUEST" == --agent[[:space:]]* ]]; then
+              REST="${REQUEST#--agent}"
+              REST="${REST#"${REST%%[![:space:]]*}"}"
+              FIRST="${REST%%[[:space:]]*}"
+              AGENT="$FIRST"
+              REQUEST="${REST#"$FIRST"}"
+            elif [[ "$REQUEST" == @* ]]; then
+              REST="${REQUEST#@}"
+              FIRST="${REST%%[[:space:]]*}"
+              AGENT="$FIRST"
+              REQUEST="${REST#"$FIRST"}"
+            else
+              FIRST="${REQUEST%%[[:space:]]*}"
+              case "$FIRST" in
+                build|plan|reviewer)
+                  AGENT="$FIRST"
+                  REQUEST="${REQUEST#"$FIRST"}"
+                  ;;
+              esac
+            fi
+            REQUEST="$(printf '%s' "$REQUEST" | sed -E 's/^[[:space:]]+//')"
+            AGENT="${AGENT:-build}"
+          fi
+
+          # Validate the agent name and fall back to the default build agent.
+          case "$AGENT" in
+            build|plan|reviewer) ;;
+            *)
+              echo "Unknown OpenCode agent '$AGENT'. Available: build, plan, reviewer. Falling back to 'build'."
+              AGENT="build"
+              ;;
+          esac
+
+          echo "Using OpenCode agent: $AGENT"
+
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            ITEM_NUMBER="${ISSUE_NUMBER:-$PR_NUMBER}"
+          else
+            ITEM_NUMBER=""
+          fi
+
+          COMMENT_HINT=""
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            COMMENT_HINT="Post your final answer as a concise Markdown comment on issue/PR #${ITEM_NUMBER} using the gh CLI, and also print it to the workflow log."
+          else
+            COMMENT_HINT="Print your final answer concisely to the workflow log."
+          fi
+
+          BUILD_HINT=""
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            if [ -n "$ISSUE_NUMBER" ]; then
+              BUILD_HINT="
+          Issue handling:
+          - If the request asks for code changes: create branch opencode/issue-${ITEM_NUMBER}, implement the changes, verify the build when possible, commit, push the branch, open a pull request against the default branch with gh pr create, and comment on issue #${ITEM_NUMBER} with the PR link and a summary.
+          - If the request is a question, explanation, or review: post a concise answer as a comment on issue #${ITEM_NUMBER} using gh issue comment."
+            else
+              BUILD_HINT="
+          Pull request handling:
+          - You are on the PR branch. If the request asks for code changes: implement them, verify the build when possible, commit and push to the current branch, then post a summary comment on PR #${PR_NUMBER} using gh pr comment.
+          - If the request is a question, explanation, or review: post a concise answer as a comment on PR #${PR_NUMBER} using gh pr comment."
+            fi
+          else
+            BUILD_HINT="
+          Manual run handling:
+          - If the request is a question, explanation, or review: investigate the repository and print a concise, helpful answer directly to the workflow log.
+          - If the request asks for code changes: create a new branch named opencode/manual-${GITHUB_RUN_ID}, implement the changes, verify the build when possible, commit, push the branch, and open a pull request against the default branch with gh pr create."
+          fi
+
+          if [ "$AGENT" = "plan" ] || [ "$AGENT" = "reviewer" ]; then
+            REVIEW_FOCUS=""
+            if [ "$AGENT" = "reviewer" ]; then
+              REVIEW_FOCUS=" Focus on correctness, bugs, regressions, and missing tests with file and line references."
+            fi
             PROMPT=$(cat <<EOF
-          You are OpenCode, the AI copilot for the repository ${REPO}.
+          You are OpenCode (agent: ${AGENT}), the AI copilot for the repository ${REPO}.
 
           GitHub context:
           - Event: ${EVENT_NAME}
           - Repository: ${REPO}
-          - Issue/PR number: ${ITEM_NUMBER}
+          - Issue/PR number: ${ITEM_NUMBER:-N/A}
           - Title: ${ITEM_TITLE}
           - Requested by: ${COMMENT_AUTHOR}
+          - Agent: ${AGENT}
 
           User request:
           ${REQUEST}
 
           Instructions:
           1. Read AGENTS.md (if it exists) and follow the project conventions.
-          2. If the request is a question, explanation, or review: investigate the repository and post a concise, helpful answer as a comment on issue/PR #${ITEM_NUMBER} using the gh CLI.
-          3. If the request asks for code changes:
-            - On an issue: create a new branch named opencode/issue-${ITEM_NUMBER}, implement the changes, verify the build when possible, commit, push the branch, open a pull request against the default branch with gh pr create, and comment on issue #${ITEM_NUMBER} with the PR link and a summary.
-            - On a pull request: commit and push the changes to the current PR branch, then post a summary comment on PR #${PR_NUMBER} using gh pr comment.
-          4. Keep comments concise, use Markdown, and mention that the response was generated by OpenCode.
-          5. Never print, commit, or expose secrets or tokens.
+          2. You are running with the "${AGENT}" agent: do NOT modify files, create commits, push branches, or open pull requests.
+          3. Investigate the repository and analyze the request carefully.${REVIEW_FOCUS}
+          4. If the request says this is a connectivity test or workflow test, do not use tools, do not modify files, and simply reply with the requested text.
+          5. ${COMMENT_HINT}
+          6. Never print, commit, or expose secrets or tokens.
+          EOF
+          )
+          else
+            PROMPT=$(cat <<EOF
+          You are OpenCode (agent: ${AGENT}), the AI copilot for the repository ${REPO}.
+
+          GitHub context:
+          - Event: ${EVENT_NAME}
+          - Repository: ${REPO}
+          - Issue/PR number: ${ITEM_NUMBER:-N/A}
+          - Title: ${ITEM_TITLE}
+          - Requested by: ${COMMENT_AUTHOR}
+          - Agent: ${AGENT}
+
+          User request:
+          ${REQUEST}
+
+          Instructions:
+          1. Read AGENTS.md (if it exists) and follow the project conventions.
+          2. Complete the user's request carefully and keep changes focused.
+          3. If the request says this is a connectivity test or workflow test, do not use tools, do not modify files, and simply reply with the requested text.${BUILD_HINT}
+          4. Never print, commit, or expose secrets or tokens.
           EOF
           )
           fi
 
-          opencode --standalone run --auto --model "$OPENCODE_MODEL" "$PROMPT"
+          opencode --standalone run --auto --agent "$AGENT" --model "$OPENCODE_MODEL" "$PROMPT"
