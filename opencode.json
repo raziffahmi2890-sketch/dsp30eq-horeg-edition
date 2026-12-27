@@ -1,8 +1,0 @@
-{
-  "model": "opencode/deepseek-v4.1-flash-free",
-  "permissions": {
-    "read": true,
-    "write": true,
-    "execute": true
-  }
-}
