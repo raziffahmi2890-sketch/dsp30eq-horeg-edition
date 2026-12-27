@@ -1,10 +1,7 @@
 package com.rafa.audiodsp
 
 import android.media.audiofx.DynamicsProcessing
-import android.media.audiofx.DynamicsProcessing.Config
-import android.media.audiofx.DynamicsProcessing.Eq
-import android.media.audiofx.DynamicsProcessing.Mbc
-import android.media.audiofx.DynamicsProcessing.Limiter
+import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -19,12 +16,20 @@ class DspAudioEngine {
     val state: StateFlow<EngineState> = _state
 
     fun initialize(sessionId: Int = 0) {
-        // Konfigurasi dasar: 10-band EQ, Multi-Band Compression (MBC), dan Limiter
-        val config = Config.Builder(
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            // DynamicsProcessing tersedia mulai API 28 (Android P).
+            _state.value = _state.value.copy(isEnabled = false)
+            return
+        }
+
+        // Konfigurasi dasar: 10-band pre-EQ, Multi-Band Compression (MBC), dan Limiter.
+        val config = DynamicsProcessing.Config.Builder(
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-            10, // 10-Band EQ
-            true, 10, // MBC enabled, 10 bands
-            true, 1 // Limiter enabled
+            2, // channelCount (stereo)
+            true, 10, // pre-EQ enabled, 10 band
+            true, 10, // MBC enabled, 10 band
+            false, 1, // post-EQ disabled
+            true // limiter enabled
         ).build()
 
         dynamicsProcessing = DynamicsProcessing(0, sessionId, config)
@@ -38,15 +43,21 @@ class DspAudioEngine {
 
     // Fungsi untuk menerapkan preset "Jedug Gler"
     fun applyPreset(gains: List<Float>) {
-        dynamicsProcessing?.let { dp ->
-            val eq = dp.getEqByChannelIndex(0)
-            gains.forEachIndexed { index, gain ->
-                val band = eq.getBand(index)
-                band.gain = gain
+        val dp = dynamicsProcessing ?: return
+        for (channel in 0 until CHANNEL_COUNT) {
+            val eq = dp.getPreEqByChannelIndex(channel) ?: continue
+            val bandCount = minOf(gains.size, eq.bandCount)
+            for (index in 0 until bandCount) {
+                val band = eq.getBand(index) ?: continue
+                band.gain = gains[index].coerceIn(-12f, 12f)
                 eq.setBand(index, band)
             }
-            dp.setEqByChannelIndex(0, eq)
+            dp.setPreEqByChannelIndex(channel, eq)
         }
+    }
+
+    private companion object {
+        const val CHANNEL_COUNT = 2
     }
 }
 
