@@ -2,45 +2,46 @@ package com.rafa.audiodsp
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
-import java.nio.charset.StandardCharsets
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
- * Satu preset EQ: kurva 60 band untuk channel kiri dan kanan.
- * Preset bawaan (builtIn = true) tidak bisa dihapus dari bank.
+ * Satu preset EQ 30 band beserta pengaturan pre-amp/FX ringkas.
+ * Preset bawaan (builtIn = true) tidak dapat dihapus dari bank.
  */
 data class EqPreset(
     val id: String,
     val name: String,
-    val leftGains: List<Float>,
-    val rightGains: List<Float>,
+    val gains: List<Float>,
+    val preampDb: Float = 0f,
+    val bassBoost: Float = 0f,
+    val virtualizer: Float = 0f,
+    val balance: Float = 0f,
     val builtIn: Boolean = false
-)
+) {
+    fun sanitized(): EqPreset = copy(
+        name = name.trim().take(40).ifEmpty { "Preset" },
+        gains = EqSettings.normalizeGains(gains),
+        preampDb = preampDb.takeIf { it.isFinite() }?.coerceIn(PREAMP_MIN_DB, PREAMP_MAX_DB) ?: 0f,
+        bassBoost = bassBoost.takeIf { it.isFinite() }?.coerceIn(0f, 1000f) ?: 0f,
+        virtualizer = virtualizer.takeIf { it.isFinite() }?.coerceIn(0f, 1000f) ?: 0f,
+        balance = balance.takeIf { it.isFinite() }?.coerceIn(-100f, 100f) ?: 0f
+    )
+}
 
-/** Kumpulan preset bawaan yang tampil di dropdown "Choose a profile". */
+/** Preset bawaan untuk 30 band ISO 1/3-oktaf. */
 object EqPresets {
-    const val BAND_COUNT = 60
+    const val BAND_COUNT = Frequencies.BAND_COUNT
     const val FLAT_ID = "builtin:flat"
 
-    /** Kurva 10 band (31 Hz .. 16 kHz) diulang ke 60 band agar cocok dengan pemetaan engine. */
-    private fun curve(vararg tenBand: Float): List<Float> {
-        require(tenBand.size == 10) { "Kurva bawaan harus 10 band" }
-        return List(BAND_COUNT) { index ->
-            tenBand[index * tenBand.size / BAND_COUNT].coerceIn(EQ_MIN_DB, EQ_MAX_DB)
-        }
-    }
-
-    private fun preset(id: String, name: String, vararg tenBand: Float): EqPreset {
-        val gains = curve(*tenBand)
+    private fun preset(id: String, name: String, vararg gains: Float): EqPreset {
+        require(gains.size == BAND_COUNT) { "Kurva bawaan harus 30 band" }
+        val safeGains = EqSettings.normalizeGains(gains.toList())
         return EqPreset(
             id = "builtin:$id",
             name = name,
-            leftGains = gains,
-            rightGains = gains,
+            gains = safeGains,
             builtIn = true
         )
     }
@@ -49,6 +50,8 @@ object EqPresets {
 
     val flat: EqPreset = preset(
         "flat", "Flat",
+        0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f,
+        0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f,
         0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f
     )
 
@@ -56,115 +59,162 @@ object EqPresets {
         flat,
         preset(
             "bass_boost", "Bass Boost",
-            6f, 5f, 4f, 2f, 0f, 0f, 0f, 0f, 0f, 0f
+            8f, 8f, 7.5f, 7f, 6.5f, 6f, 5f, 4.5f, 4f, 3.5f,
+            3f, 2.5f, 2f, 1.5f, 1f, 0.5f, 0f, 0f, 0f, 0f,
+            0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f
         ),
         preset(
-            "vocal_boost", "Vocal Boost",
-            -1f, -1f, 0f, 1.5f, 3f, 3.5f, 3f, 1.5f, 0f, -1f
-        ),
-        preset(
-            "v_shape", "V-Shape",
-            5f, 4f, 2f, 0f, -1f, -1f, 0f, 2f, 4f, 5f
+            "vocal", "Vocal",
+            -2f, -2f, -1.5f, -1f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f,
+            2.5f, 3f, 3.5f, 4f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f,
+            1f, 0.5f, 0f, -0.5f, -1f, -1f, -1.5f, -2f, -2f, -2f
         ),
         preset(
             "rock", "Rock",
-            4f, 3f, 2f, 0f, -1f, -1f, 1f, 3f, 4f, 4f
-        ),
-        preset(
-            "pop", "Pop",
-            -1f, 1f, 3f, 4f, 2f, 0f, -1f, 0f, 1f, 2f
+            5f, 4.5f, 4f, 3.5f, 3f, 2.5f, 2f, 1f, 0f, -1f,
+            -1.5f, -1f, 0f, 1f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f,
+            4f, 4.5f, 4.5f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f, 1f
         ),
         preset(
             "jazz", "Jazz",
-            3f, 2f, 1f, 1f, -1f, -1f, -2f, -1f, 0f, 2f
+            2.5f, 2.5f, 2f, 1.5f, 1.5f, 1f, 0.5f, 0f, -0.5f, -1f,
+            -1f, -0.5f, 0f, 0.5f, 0.5f, 1f, 1f, 1.5f, 1.5f, 2f,
+            1.5f, 1f, 1.5f, 1.5f, 2f, 2f, 2f, 1.5f, 1.5f, 1f
         ),
         preset(
-            "classical", "Classical",
-            3f, 2f, 0f, -1f, -1f, 0f, 1f, 2f, 3f, 4f
-        ),
-        preset(
-            "electronic", "Electronic",
-            5f, 4f, 1f, 0f, -1f, 1f, 2f, 1f, 3f, 4f
-        ),
-        preset(
-            "hip_hop", "Hip-Hop",
-            5f, 4f, 2f, 1f, -1f, -1f, 0f, 1f, 2f, 3f
-        ),
-        preset(
-            "loudness", "Loudness",
-            6f, 4f, 0f, -1f, -2f, -1f, 0f, 2f, 4f, 5f
-        ),
-        preset(
-            "treble_boost", "Treble Boost",
-            0f, 0f, 0f, 0f, 0f, 1f, 2f, 4f, 5f, 6f
+            "hi_res", "Hi-Res",
+            1.5f, 1.5f, 1f, 0.5f, 0f, 0f, 0f, -0.5f, -0.5f, 0f,
+            0f, 0.5f, 0.5f, 1f, 1f, 1.5f, 1.5f, 2f, 2f, 2.5f,
+            2.5f, 3f, 3f, 3.5f, 3.5f, 4f, 4f, 4.5f, 4.5f, 3f
         )
     )
 }
 
-/**
- * Format teks "formula" preset agar bisa dibagikan/ditempel lewat Share & Transfer.
- * Bentuk: RAFAEQ1:<Base64 URL-safe dari "nama\nleft,left,...\nright,right,...">
- */
-object PresetFormula {
-    private const val PREFIX = "RAFAEQ1:"
+/** Serialisasi konfigurasi lengkap (EQ, MBC, Limiter, FX) ke JSON untuk SAF. */
+data class ExportedConfig(
+    val name: String,
+    val settings: DspSettings
+)
 
-    fun encode(name: String, leftGains: List<Float>, rightGains: List<Float>): String {
-        val safeName = name.replace('\n', ' ').replace('\r', ' ').trim().ifEmpty { "Preset" }
-        val payload = buildString {
-            append(safeName)
-            append('\n')
-            append(leftGains.joinToString(",") { formatGain(it) })
-            append('\n')
-            append(rightGains.joinToString(",") { formatGain(it) })
-        }
-        val encoded = Base64.encodeToString(
-            payload.toByteArray(StandardCharsets.UTF_8),
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        )
-        return PREFIX + encoded
+object ConfigJson {
+    private const val VERSION = 1
+
+    fun encode(name: String, settings: DspSettings): String {
+        val safe = settings.sanitized()
+        val root = JSONObject()
+        root.put("app", "RafaDSP")
+        root.put("version", VERSION)
+        root.put("name", name.trim().take(40).ifEmpty { "RafaDSP Config" })
+
+        val eq = JSONObject()
+        eq.put("preampDb", safe.eq.preampDb.toDouble())
+        eq.put("bypass", safe.eq.bypass)
+        eq.put("gains", JSONArray().also { array -> safe.eq.gains.forEach { array.put(it.toDouble()) } })
+        root.put("eq", eq)
+
+        val mbc = JSONObject()
+        mbc.put("enabled", safe.mbc.enabled)
+        mbc.put("thresholdDb", safe.mbc.thresholdDb.toDouble())
+        mbc.put("ratio", safe.mbc.ratio.toDouble())
+        mbc.put("attackMs", safe.mbc.attackMs.toDouble())
+        mbc.put("releaseMs", safe.mbc.releaseMs.toDouble())
+        mbc.put("kneeDb", safe.mbc.kneeDb.toDouble())
+        root.put("mbc", mbc)
+
+        val limiter = JSONObject()
+        limiter.put("enabled", safe.limiter.enabled)
+        limiter.put("thresholdDb", safe.limiter.thresholdDb.toDouble())
+        limiter.put("ratio", safe.limiter.ratio.toDouble())
+        limiter.put("attackMs", safe.limiter.attackMs.toDouble())
+        limiter.put("releaseMs", safe.limiter.releaseMs.toDouble())
+        root.put("limiter", limiter)
+
+        val fx = JSONObject()
+        fx.put("bassBoost", safe.fx.bassBoost.toDouble())
+        fx.put("virtualizer", safe.fx.virtualizer.toDouble())
+        fx.put("balance", safe.fx.balance.toDouble())
+        fx.put("bypass", safe.fx.bypass)
+        root.put("fx", fx)
+
+        return root.toString(2)
     }
 
-    fun decode(raw: String): EqPreset? {
-        val text = raw.filterNot { it.isWhitespace() }
-        if (!text.startsWith(PREFIX)) return null
-        val body = text.removePrefix(PREFIX)
-        if (body.isEmpty()) return null
-        val payload = try {
-            String(Base64.decode(body, Base64.URL_SAFE), StandardCharsets.UTF_8)
-        } catch (_: IllegalArgumentException) {
+    fun decode(raw: String): ExportedConfig? {
+        val root = try {
+            JSONObject(raw.trim())
+        } catch (_: Exception) {
             return null
         }
-        val parts = payload.split('\n')
-        if (parts.size < 3) return null
-        val name = parts[0].trim().ifEmpty { "Imported" }.take(40)
-        val left = parseGains(parts[1]) ?: return null
-        val right = parseGains(parts[2]) ?: left
-        return EqPreset(
-            id = PresetRepository.presetIdForName(name),
-            name = name,
-            leftGains = left,
-            rightGains = right,
-            builtIn = false
+        val eqObj = root.optJSONObject("eq") ?: return null
+        val gains = eqObj.optJSONArray("gains")?.toGainList() ?: return null
+        val eq = EqSettings(
+            gains = gains,
+            preampDb = eqObj.optFloat("preampDb", 0f),
+            bypass = eqObj.optBoolean("bypass", false)
+        )
+
+        val mbcObj = root.optJSONObject("mbc")
+        val defaults = MbcSettings()
+        val mbc = if (mbcObj != null) {
+            MbcSettings(
+                enabled = mbcObj.optBoolean("enabled", defaults.enabled),
+                thresholdDb = mbcObj.optFloat("thresholdDb", defaults.thresholdDb),
+                ratio = mbcObj.optFloat("ratio", defaults.ratio),
+                attackMs = mbcObj.optFloat("attackMs", defaults.attackMs),
+                releaseMs = mbcObj.optFloat("releaseMs", defaults.releaseMs),
+                kneeDb = mbcObj.optFloat("kneeDb", defaults.kneeDb)
+            )
+        } else {
+            defaults
+        }
+
+        val limiterObj = root.optJSONObject("limiter")
+        val limiterDefaults = LimiterSettings()
+        val limiter = if (limiterObj != null) {
+            LimiterSettings(
+                enabled = limiterObj.optBoolean("enabled", limiterDefaults.enabled),
+                thresholdDb = limiterObj.optFloat("thresholdDb", limiterDefaults.thresholdDb),
+                ratio = limiterObj.optFloat("ratio", limiterDefaults.ratio),
+                attackMs = limiterObj.optFloat("attackMs", limiterDefaults.attackMs),
+                releaseMs = limiterObj.optFloat("releaseMs", limiterDefaults.releaseMs)
+            )
+        } else {
+            limiterDefaults
+        }
+
+        val fxObj = root.optJSONObject("fx")
+        val fxDefaults = FxSettings()
+        val fx = if (fxObj != null) {
+            FxSettings(
+                bassBoost = fxObj.optFloat("bassBoost", fxDefaults.bassBoost),
+                virtualizer = fxObj.optFloat("virtualizer", fxDefaults.virtualizer),
+                balance = fxObj.optFloat("balance", fxDefaults.balance),
+                bypass = fxObj.optBoolean("bypass", fxDefaults.bypass)
+            )
+        } else {
+            fxDefaults
+        }
+
+        return ExportedConfig(
+            name = root.optString("name").trim().ifEmpty { "Imported Config" }.take(40),
+            settings = DspSettings(eq = eq, mbc = mbc, limiter = limiter, fx = fx).sanitized()
         )
     }
 
-    private fun formatGain(gain: Float): String {
-        val clamped = gain.coerceIn(EQ_MIN_DB, EQ_MAX_DB)
-        val tenths = (clamped * 10f).roundToInt()
-        return String.format(Locale.US, "%.1f", tenths / 10f)
+    private fun JSONObject.optFloat(key: String, fallback: Float): Float {
+        val value = optDouble(key, fallback.toDouble()).toFloat()
+        return if (value.isFinite()) value else fallback
     }
 
-    private fun parseGains(part: String): List<Float>? {
-        val trimmed = part.trim()
-        if (trimmed.isEmpty()) return null
-        val values = trimmed.split(',').map { token ->
-            token.trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+    private fun JSONArray.toGainList(): List<Float>? {
+        if (length() == 0) return null
+        val values = ArrayList<Float>(length())
+        for (index in 0 until length()) {
+            val value = optDouble(index, Double.NaN)
+            if (value.isNaN() || !value.isFinite()) return null
+            values.add(value.toFloat())
         }
-        if (values.isEmpty()) return null
-        // Formula dari jumlah band lain (mis. 10/30 band) di-resample ke 60 band.
-        return List(EqPresets.BAND_COUNT) { index ->
-            values[index * values.size / EqPresets.BAND_COUNT].coerceIn(EQ_MIN_DB, EQ_MAX_DB)
-        }
+        return EqSettings.normalizeGains(values)
     }
 }
 
@@ -183,17 +233,19 @@ class PresetRepository(context: Context) {
                     val obj = array.optJSONObject(i) ?: continue
                     val name = obj.optString("name").trim()
                     if (name.isEmpty()) continue
-                    val left = obj.optJSONArray("left")?.toGainList() ?: continue
-                    val right = obj.optJSONArray("right")?.toGainList() ?: left
+                    val gains = obj.optJSONArray("gains")?.let { parseGains(it) } ?: continue
                     val id = obj.optString("id").trim().ifEmpty { presetIdForName(name) }
                     add(
                         EqPreset(
                             id = id,
                             name = name,
-                            leftGains = left,
-                            rightGains = right,
+                            gains = gains,
+                            preampDb = obj.optDouble("preampDb", 0.0).toFloat(),
+                            bassBoost = obj.optDouble("bassBoost", 0.0).toFloat(),
+                            virtualizer = obj.optDouble("virtualizer", 0.0).toFloat(),
+                            balance = obj.optDouble("balance", 0.0).toFloat(),
                             builtIn = false
-                        )
+                        ).sanitized()
                     )
                 }
             }
@@ -204,11 +256,9 @@ class PresetRepository(context: Context) {
 
     /** Menyimpan (atau menimpa) preset pengguna, lalu mengembalikan daftar terbaru. */
     fun saveUserPreset(preset: EqPreset): List<EqPreset> {
-        val stored = preset.copy(
-            id = preset.id.ifBlank { presetIdForName(preset.name) },
-            name = preset.name.trim().take(40),
-            leftGains = normalize(preset.leftGains),
-            rightGains = normalize(preset.rightGains),
+        val safe = preset.sanitized()
+        val stored = safe.copy(
+            id = safe.id.ifBlank { presetIdForName(safe.name) },
             builtIn = false
         )
         val updated = loadUserPresets()
@@ -230,8 +280,15 @@ class PresetRepository(context: Context) {
             prefs.edit().putString(KEY_SELECTED_PRESET, value).apply()
         }
 
-    private fun normalize(gains: List<Float>): List<Float> = List(EqPresets.BAND_COUNT) { index ->
-        gains.getOrElse(index) { 0f }.let { if (it.isFinite()) it.coerceIn(EQ_MIN_DB, EQ_MAX_DB) else 0f }
+    private fun parseGains(array: JSONArray): List<Float>? {
+        if (array.length() == 0) return null
+        val values = ArrayList<Float>(array.length())
+        for (i in 0 until array.length()) {
+            val value = array.optDouble(i, Double.NaN).toFloat()
+            if (!value.isFinite()) return null
+            values.add(value)
+        }
+        return EqSettings.normalizeGains(values)
     }
 
     private fun encodeJson(presets: List<EqPreset>): String {
@@ -240,22 +297,14 @@ class PresetRepository(context: Context) {
             val obj = JSONObject()
             obj.put("id", preset.id)
             obj.put("name", preset.name)
-            obj.put("left", JSONArray().also { arr -> preset.leftGains.forEach { arr.put(it.toDouble()) } })
-            obj.put("right", JSONArray().also { arr -> preset.rightGains.forEach { arr.put(it.toDouble()) } })
+            obj.put("gains", JSONArray().also { arr -> preset.gains.forEach { arr.put(it.toDouble()) } })
+            obj.put("preampDb", preset.preampDb.toDouble())
+            obj.put("bassBoost", preset.bassBoost.toDouble())
+            obj.put("virtualizer", preset.virtualizer.toDouble())
+            obj.put("balance", preset.balance.toDouble())
             array.put(obj)
         }
         return array.toString()
-    }
-
-    private fun JSONArray.toGainList(): List<Float>? {
-        if (length() == 0) return null
-        val values = ArrayList<Float>(length())
-        for (i in 0 until length()) {
-            val value = optDouble(i, Double.NaN)
-            if (value.isNaN() || !value.isFinite()) return null
-            values.add(value.toFloat().coerceIn(EQ_MIN_DB, EQ_MAX_DB))
-        }
-        return values
     }
 
     companion object {
