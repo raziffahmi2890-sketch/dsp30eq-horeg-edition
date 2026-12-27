@@ -16,6 +16,21 @@ on:
         required: false
         default: "build"
         type: string
+      model:
+        description: "OpenCode model to use (default: deepseek-v4.1-flash-free)"
+        required: false
+        default: "opencode/deepseek-v4.1-flash-free"
+        type: choice
+        options:
+          - "opencode/deepseek-v4.1-flash-free"
+          - "opencode/big-pickle"
+          - "opencode/flint-v1.1-free"
+          - "opencode/hy4-flash-free"
+          - "opencode/iceman-free"
+          - "opencode/mimo-v2.6-flash-free"
+          - "opencode/muse-ember-1.1-free"
+          - "opencode/nemotron-3.5-lightning-free"
+          - "opencode/nemotron-3.5-super-vl-free"
 
 concurrency:
   group: opencode-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
@@ -77,63 +92,97 @@ jobs:
           COMMENT_BODY: ${{ github.event.comment.body || '' }}
           DISPATCH_PROMPT: ${{ inputs.prompt || '' }}
           DISPATCH_AGENT: ${{ inputs.agent || 'build' }}
+          DISPATCH_MODEL: ${{ inputs.model || 'opencode/deepseek-v4.1-flash-free' }}
         run: |
           AGENT="$DISPATCH_AGENT"
+          MODEL="$DISPATCH_MODEL"
           REQUEST=""
+          STRIP_WS='s/^[[:space:]]+//'
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             REQUEST="$DISPATCH_PROMPT"
           else
+            AGENT=""
+            MODEL=""
             REQUEST="$COMMENT_BODY"
 
             # Strip leading whitespace and the trigger command (/oc or /opencode).
-            REQUEST="$(printf '%s' "$REQUEST" | sed -E 's/^[[:space:]]+//')"
+            REQUEST="$(printf '%s' "$REQUEST" | sed -E "$STRIP_WS")"
             if [[ "$REQUEST" == /opencode || "$REQUEST" == /opencode[[:space:]]* ]]; then
               REQUEST="${REQUEST#/opencode}"
             elif [[ "$REQUEST" == /oc || "$REQUEST" == /oc[[:space:]]* ]]; then
               REQUEST="${REQUEST#/oc}"
             fi
-            REQUEST="$(printf '%s' "$REQUEST" | sed -E 's/^[[:space:]]+//')"
+            REQUEST="$(printf '%s' "$REQUEST" | sed -E "$STRIP_WS")"
 
-            # Optional agent selection at the start of the request:
+            # Optional agent/model selection at the start of the request (any order):
             #   /oc reviewer ...
             #   /oc agent:reviewer ...
             #   /oc --agent reviewer ...
             #   /oc @reviewer ...
-            AGENT=""
-            if [[ "$REQUEST" == --agent=* || "$REQUEST" == agent=* || "$REQUEST" == agent:* ]]; then
-              REST="${REQUEST#*=}"
-              if [ "$REST" = "$REQUEST" ]; then
-                REST="${REQUEST#*:}"
-              fi
-              FIRST="${REST%%[[:space:]]*}"
-              AGENT="$FIRST"
-              REQUEST="${REST#"$FIRST"}"
-            elif [[ "$REQUEST" == --agent[[:space:]]* ]]; then
-              REST="${REQUEST#--agent}"
-              REST="${REST#"${REST%%[![:space:]]*}"}"
-              FIRST="${REST%%[[:space:]]*}"
-              AGENT="$FIRST"
-              REQUEST="${REST#"$FIRST"}"
-            elif [[ "$REQUEST" == @* ]]; then
-              REST="${REQUEST#@}"
-              FIRST="${REST%%[[:space:]]*}"
-              AGENT="$FIRST"
-              REQUEST="${REST#"$FIRST"}"
-            else
+            #   /oc model:big-pickle ...
+            #   /oc --model opencode/flint-v1.1-free ...
+            #   /oc reviewer model:nemotron-3.5-lightning-free ...
+            while [ -n "$REQUEST" ]; do
               FIRST="${REQUEST%%[[:space:]]*}"
+              CONSUMED=0
               case "$FIRST" in
+                --agent=*)
+                  AGENT="${FIRST#--agent=}"
+                  CONSUMED=1
+                  ;;
+                --model=*)
+                  MODEL="${FIRST#--model=}"
+                  CONSUMED=1
+                  ;;
+                --agent|--model)
+                  REST="${REQUEST#"$FIRST"}"
+                  REST="${REST#"${REST%%[![:space:]]*}"}"
+                  VALUE="${REST%%[[:space:]]*}"
+                  if [ "$FIRST" = "--agent" ]; then
+                    AGENT="$VALUE"
+                  else
+                    MODEL="$VALUE"
+                  fi
+                  if [ -n "$REST" ]; then
+                    REST="${REST#"$VALUE"}"
+                  fi
+                  REQUEST="$(printf '%s' "$REST" | sed -E "$STRIP_WS")"
+                  CONSUMED=2
+                  ;;
+                agent:*|agent=*|model:*|model=*)
+                  REST="${FIRST#*:}"
+                  if [ "$REST" = "$FIRST" ]; then
+                    REST="${FIRST#*=}"
+                  fi
+                  case "$FIRST" in
+                    agent*) AGENT="$REST" ;;
+                    model*) MODEL="$REST" ;;
+                  esac
+                  CONSUMED=1
+                  ;;
+                @*)
+                  AGENT="${FIRST#@}"
+                  CONSUMED=1
+                  ;;
                 build|plan|reviewer)
-                  AGENT="$FIRST"
-                  REQUEST="${REQUEST#"$FIRST"}"
+                  if [ -z "$AGENT" ]; then
+                    AGENT="$FIRST"
+                    CONSUMED=1
+                  fi
                   ;;
               esac
-            fi
-            REQUEST="$(printf '%s' "$REQUEST" | sed -E 's/^[[:space:]]+//')"
-            AGENT="${AGENT:-build}"
+              if [ "$CONSUMED" -eq 0 ]; then
+                break
+              fi
+              if [ "$CONSUMED" -eq 1 ]; then
+                REQUEST="$(printf '%s' "${REQUEST#"$FIRST"}" | sed -E "$STRIP_WS")"
+              fi
+            done
           fi
 
           # Validate the agent name and fall back to the default build agent.
+          AGENT="${AGENT:-build}"
           case "$AGENT" in
             build|plan|reviewer) ;;
             *)
@@ -142,7 +191,26 @@ jobs:
               ;;
           esac
 
+          # Default model: repo variable OPENCODE_MODEL (or workflow_dispatch selection).
+          if [ -z "$MODEL" ]; then
+            MODEL="${OPENCODE_MODEL:-opencode/deepseek-v4.1-flash-free}"
+          fi
+          # Allow short names like "big-pickle" or "flint-v1.1-free".
+          case "$MODEL" in
+            */*) ;;
+            *) MODEL="opencode/$MODEL" ;;
+          esac
+          # Validate against the free OpenCode Zen models; fall back to repo default.
+          case "$MODEL" in
+            opencode/deepseek-v4.1-flash-free|opencode/big-pickle|opencode/flint-v1.1-free|opencode/hy4-flash-free|opencode/iceman-free|opencode/mimo-v2.6-flash-free|opencode/muse-ember-1.1-free|opencode/nemotron-3.5-lightning-free|opencode/nemotron-3.5-super-vl-free) ;;
+            *)
+              echo "Unknown or unsupported OpenCode model '$MODEL'. Available: deepseek-v4.1-flash-free, big-pickle, flint-v1.1-free, hy4-flash-free, iceman-free, mimo-v2.6-flash-free, muse-ember-1.1-free, nemotron-3.5-lightning-free, nemotron-3.5-super-vl-free. Falling back to '${OPENCODE_MODEL:-opencode/deepseek-v4.1-flash-free}'."
+              MODEL="${OPENCODE_MODEL:-opencode/deepseek-v4.1-flash-free}"
+              ;;
+          esac
+
           echo "Using OpenCode agent: $AGENT"
+          echo "Using OpenCode model: $MODEL"
 
           if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
             ITEM_NUMBER="${ISSUE_NUMBER:-$PR_NUMBER}"
@@ -192,6 +260,7 @@ jobs:
           - Title: ${ITEM_TITLE}
           - Requested by: ${COMMENT_AUTHOR}
           - Agent: ${AGENT}
+          - Model: ${MODEL}
 
           User request:
           ${REQUEST}
@@ -216,6 +285,7 @@ jobs:
           - Title: ${ITEM_TITLE}
           - Requested by: ${COMMENT_AUTHOR}
           - Agent: ${AGENT}
+          - Model: ${MODEL}
 
           User request:
           ${REQUEST}
@@ -229,4 +299,4 @@ jobs:
           )
           fi
 
-          opencode --standalone run --auto --agent "$AGENT" --model "$OPENCODE_MODEL" "$PROMPT"
+          opencode --standalone run --auto --agent "$AGENT" --model "$MODEL" "$PROMPT"
