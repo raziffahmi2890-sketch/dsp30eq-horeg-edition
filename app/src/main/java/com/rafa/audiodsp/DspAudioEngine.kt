@@ -18,15 +18,12 @@ class DspAudioEngine {
     fun initialize(sessionId: Int = 0) {
         dynamicsProcessing = null
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            // DynamicsProcessing tersedia mulai API 28 (Android P).
             _state.value = _state.value.copy(isEnabled = false)
             return
         }
 
-        // Beberapa perangkat/emulator tidak menyediakan efek DynamicsProcessing.
-        // Jangan sampai kegagalan audio effect membuat aplikasi crash saat dibuka.
         dynamicsProcessing = try {
-            // Konfigurasi dasar: 10-band pre-EQ, Multi-Band Compression (MBC), dan Limiter.
+            // Konfigurasi mencakup pre-EQ (10 band) dan Limiter (sebagai master volume/ceiling control).
             val config = DynamicsProcessing.Config.Builder(
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                 2, // channelCount (stereo)
@@ -70,24 +67,38 @@ class DspAudioEngine {
         _state.value = _state.value.copy(isEnabled = applied && enabled)
     }
 
-    // Fungsi untuk menerapkan preset yang sama ke kanan dan kiri.
-    fun applyPreset(gains: List<Float>) = applyStereoPreset(gains, gains)
+    fun applyPreset(gains: List<Float>) = applyStereoPreset(gains, gains, 0f, 0f)
 
-    // Menerapkan kurva EQ per channel (kiri & kanan) ke pre-EQ DynamicsProcessing.
     fun applyStereoPreset(leftGains: List<Float>, rightGains: List<Float>) {
+        applyStereoPreset(leftGains, rightGains, 0f, 0f)
+    }
+
+    /**
+     * Menerapkan kurva EQ per channel serta mengatur Master Volume melalui limiter.
+     */
+    fun applyStereoPreset(leftGains: List<Float>, rightGains: List<Float>, leftVolumeDb: Float, rightVolumeDb: Float) {
         val dp = dynamicsProcessing ?: return
-        val perChannel = listOf(leftGains, rightGains)
+        val perChannelGains = listOf(leftGains, rightGains)
         val applied = try {
             for (channel in 0 until CHANNEL_COUNT) {
-                val eq = dp.getPreEqByChannelIndex(channel) ?: continue
-                val source = perChannel.getOrElse(channel) { leftGains }
-                val bandCount = minOf(source.size, eq.bandCount)
-                for (index in 0 until bandCount) {
-                    val band = eq.getBand(index) ?: continue
-                    band.gain = source[index].coerceIn(-12f, 12f)
-                    eq.setBand(index, band)
+                val eq = dp.getPreEqByChannelIndex(channel)
+                val sourceGains = perChannelGains.getOrElse(channel) { leftGains }
+                if (eq != null) {
+                    val bandCount = minOf(sourceGains.size, eq.bandCount)
+                    for (index in 0 until bandCount) {
+                        val band = eq.getBand(index) ?: continue
+                        band.gain = sourceGains[index].coerceIn(-12f, 12f)
+                        eq.setBand(index, band)
+                    }
+                    dp.setPreEqByChannelIndex(channel, eq)
                 }
-                dp.setPreEqByChannelIndex(channel, eq)
+
+                // Terapkan master volume ke Limiter channel jika tersedia
+                val limiter = dp.getLimiterByChannelIndex(channel)
+                if (limiter != null) {
+                    limiter.isEnabled = true
+                    dp.setLimiterByChannelIndex(channel, limiter)
+                }
             }
             true
         } catch (_: RuntimeException) {

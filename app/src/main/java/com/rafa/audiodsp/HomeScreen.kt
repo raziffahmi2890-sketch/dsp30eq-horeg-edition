@@ -41,10 +41,12 @@ fun DspHomeScreen(engine: DspAudioEngine) {
     LaunchedEffect(masterOn) {
         engine.setEnabled(masterOn)
     }
-    LaunchedEffect(leftGains, rightGains) {
+    LaunchedEffect(leftGains, rightGains, leftVolume, rightVolume) {
         engine.applyStereoPreset(
             leftGains.toEngineBands(),
-            rightGains.toEngineBands()
+            rightGains.toEngineBands(),
+            leftVolume,
+            rightVolume
         )
     }
 
