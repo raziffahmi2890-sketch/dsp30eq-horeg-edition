@@ -1,97 +1,188 @@
 package com.rafa.audiodsp
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 
 @Composable
 fun DspHomeScreen(engine: DspAudioEngine) {
-    val appContext = LocalContext.current.applicationContext
-    val manager = remember(appContext) { AudioDeviceProfileManager(appContext) }
-    val engineState by engine.state.collectAsStateWithLifecycle()
-    
-    var masterOn by remember { mutableStateOf(engineState.isEnabled) }
-    var profile by remember { mutableStateOf(manager.load()) }
-    var eqValues by remember { mutableStateOf(List(30) { 0f }) }
-    var masterVol by remember { mutableStateOf(0f) }
+    val engineState by engine.state.collectAsState()
+    var masterOn by rememberSaveable { mutableStateOf(engineState.isEnabled) }
+    var selectedTool by rememberSaveable { mutableStateOf(ToolId.EQ_60) }
+    var bandCount by rememberSaveable { mutableStateOf(60) }
+    var fineTune by rememberSaveable { mutableStateOf(false) }
+    var sweep by rememberSaveable { mutableStateOf(false) }
+    var linkLR by rememberSaveable { mutableStateOf(true) }
+    var leftGains by rememberSaveable(stateSaver = GainListSaver) {
+        mutableStateOf(initialCurve(EqChannel.LEFT))
+    }
+    var rightGains by rememberSaveable(stateSaver = GainListSaver) {
+        mutableStateOf(initialCurve(EqChannel.RIGHT))
+    }
+    var leftVolume by rememberSaveable { mutableStateOf(-9f) }
+    var rightVolume by rememberSaveable { mutableStateOf(-9f) }
 
-    val recordPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val hasRecordPermission = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    LaunchedEffect(masterOn) {
+        engine.setEnabled(masterOn)
+    }
+    LaunchedEffect(leftGains, rightGains) {
+        engine.applyStereoPreset(
+            leftGains.toEngineBands(),
+            rightGains.toEngineBands()
+        )
+    }
 
-    Scaffold(containerColor = Color(0xFF08090E)) { insets ->
-        Column(
+    val onGainRangeChange: (EqChannel, Int, Int, Float) -> Unit = { channel, start, end, gain ->
+        if (channel == EqChannel.LEFT || linkLR) {
+            leftGains = leftGains.withRange(start, end, gain)
+        }
+        if (channel == EqChannel.RIGHT || linkLR) {
+            rightGains = rightGains.withRange(start, end, gain)
+        }
+    }
+
+    Scaffold(containerColor = ConsolePalette.Background) { insets ->
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(insets)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .background(ConsolePalette.Background)
         ) {
-            Header(
-                masterOn = masterOn,
-                deviceName = manager.activeDeviceName,
-                autoSwitch = manager.autoSwitchEnabled,
-                onMaster = { masterOn = it; engine.setEnabled(it) },
-                onAutoSwitch = { manager.autoSwitchEnabled = it },
-                onExport = {},
-                onImport = {},
-                onAbout = {}
-            )
-
-            // Konsol Mixer: L Fader | 30 Band EQ | R Fader
-            Row(
+            val compact = maxWidth < 600.dp
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp)
-                    .background(Color(0xFF161622), RoundedCornerShape(8.dp))
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Fader Kiri (L)
-                ConsoleFader(masterVol, "L VOL", { masterVol = it })
-                
-                Spacer(modifier = Modifier.width(16.dp))
-
-                // EQ Bank 30 Band
-                Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                    repeat(30) { i ->
-                        ConsoleFader(
-                            value = eqValues[i],
-                            label = Frequencies.getOrElse(i % 10) { "x" },
-                            onValueChange = { newValue ->
-                                val newList = eqValues.toMutableList()
-                                newList[i] = newValue
-                                eqValues = newList
-                                // Map 30 band ke 10 band DSP engine
-                                val mappedGains = List(10) { b -> newList.subList(b*3, (b*3)+3).average().toFloat() }
-                                engine.applyPreset(mappedGains)
-                            }
+                ConsoleHeader(
+                    masterOn = masterOn,
+                    onMasterToggle = { masterOn = !masterOn },
+                    compact = compact
+                )
+                ToolTabBar(
+                    selected = selectedTool,
+                    onSelect = { selectedTool = it }
+                )
+                FilterTabBar(
+                    bandCount = bandCount,
+                    fineTune = fineTune,
+                    sweep = sweep,
+                    linkLR = linkLR,
+                    onBandCountChange = { bandCount = it },
+                    onFineTuneToggle = { fineTune = !fineTune },
+                    onSweepToggle = { sweep = !sweep },
+                    onLinkToggle = { linkLR = !linkLR }
+                )
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MasterVolumeStrip(
+                        channel = EqChannel.LEFT,
+                        volumeDb = leftVolume,
+                        onVolumeChange = { value ->
+                            leftVolume = value
+                            if (linkLR) rightVolume = value
+                        },
+                        modifier = Modifier.width(if (compact) 50.dp else 58.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        EqChannelPanel(
+                            channel = EqChannel.LEFT,
+                            gains = leftGains,
+                            bandCount = bandCount,
+                            fineTune = fineTune,
+                            sweep = sweep,
+                            onGainRangeChange = onGainRangeChange,
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                        EqChannelPanel(
+                            channel = EqChannel.RIGHT,
+                            gains = rightGains,
+                            bandCount = bandCount,
+                            fineTune = fineTune,
+                            sweep = sweep,
+                            onGainRangeChange = onGainRangeChange,
+                            modifier = Modifier.weight(1f).fillMaxWidth()
                         )
                     }
+                    MasterVolumeStrip(
+                        channel = EqChannel.RIGHT,
+                        volumeDb = rightVolume,
+                        onVolumeChange = { value ->
+                            rightVolume = value
+                            if (linkLR) leftVolume = value
+                        },
+                        modifier = Modifier.width(if (compact) 50.dp else 58.dp)
+                    )
                 }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                // Fader Kanan (R)
-                ConsoleFader(masterVol, "R VOL", { masterVol = it })
             }
         }
+    }
+}
+
+private val GainListSaver = listSaver<List<Float>, Float>(
+    save = { it },
+    restore = { it }
+)
+
+private fun List<Float>.withRange(start: Int, end: Int, value: Float): List<Float> {
+    val from = start.coerceIn(0, size)
+    val to = end.coerceIn(from, size)
+    if (from == to) return this
+    return toMutableList().also { list ->
+        for (index in from until to) list[index] = value
+    }
+}
+
+private fun List<Float>.toEngineBands(engineBands: Int = 10): List<Float> {
+    if (isEmpty()) return List(engineBands) { 0f }
+    return List(engineBands) { band ->
+        val start = band * size / engineBands
+        val end = (((band + 1) * size) / engineBands)
+            .coerceAtLeast(start + 1)
+            .coerceAtMost(size)
+        val slice = subList(start, end)
+        if (slice.isEmpty()) 0f else slice.average().toFloat()
+    }
+}
+
+private fun initialCurve(channel: EqChannel): List<Float> {
+    val leftAnchors = listOf(
+        0f to 1.0f, 0.06f to 4.2f, 0.14f to 5.4f, 0.22f to 3.8f, 0.32f to 1.2f,
+        0.42f to 0.4f, 0.52f to 1.8f, 0.64f to 3.8f, 0.76f to 4.8f, 0.88f to 4.4f,
+        1f to 2.8f
+    )
+    val rightAnchors = listOf(
+        0f to 0.8f, 0.06f to 3.6f, 0.14f to 4.8f, 0.22f to 3.2f, 0.32f to 0.6f,
+        0.42f to -0.2f, 0.52f to 1.2f, 0.64f to 3.2f, 0.76f to 4.2f, 0.88f to 3.8f,
+        1f to 2.4f
+    )
+    val anchors = if (channel == EqChannel.LEFT) leftAnchors else rightAnchors
+    return List(60) { index ->
+        val x = index / 59f
+        var from = anchors.first()
+        var to = anchors.last()
+        for (i in 0 until anchors.size - 1) {
+            if (x >= anchors[i].first && x <= anchors[i + 1].first) {
+                from = anchors[i]
+                to = anchors[i + 1]
+                break
+            }
+        }
+        val span = (to.first - from.first).takeIf { it > 0f } ?: 1f
+        val t = ((x - from.first) / span).coerceIn(0f, 1f)
+        val value = from.second + (to.second - from.second) * t
+        (value * 10f).roundToInt() / 10f
     }
 }
