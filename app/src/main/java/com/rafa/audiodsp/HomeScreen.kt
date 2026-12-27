@@ -10,8 +10,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+
 @Composable
 fun DspHomeScreen(engine: DspAudioEngine) {
+    val context = LocalContext.current
+    val repository = remember { PresetRepository(context) }
+    var presets by remember { mutableStateOf(EqPresets.builtIn + repository.loadUserPresets()) }
+    var selectedPresetId by remember { mutableStateOf(repository.lastSelectedPresetId ?: EqPresets.FLAT_ID) }
+    
     val engineState by engine.state.collectAsState()
     var masterOn by rememberSaveable { mutableStateOf(engineState.isEnabled) }
     var selectedTool by rememberSaveable { mutableStateOf(ToolId.EQ_60) }
@@ -19,6 +27,7 @@ fun DspHomeScreen(engine: DspAudioEngine) {
     var fineTune by rememberSaveable { mutableStateOf(false) }
     var sweep by rememberSaveable { mutableStateOf(false) }
     var linkLR by rememberSaveable { mutableStateOf(true) }
+    
     var leftGains by rememberSaveable(stateSaver = GainListSaver) {
         mutableStateOf(initialCurve(EqChannel.LEFT))
     }
@@ -27,6 +36,7 @@ fun DspHomeScreen(engine: DspAudioEngine) {
     }
     var leftVolume by rememberSaveable { mutableStateOf(-9f) }
     var rightVolume by rememberSaveable { mutableStateOf(-9f) }
+    var presetName by remember { mutableStateOf("") }
 
     LaunchedEffect(masterOn) {
         engine.setEnabled(masterOn)
