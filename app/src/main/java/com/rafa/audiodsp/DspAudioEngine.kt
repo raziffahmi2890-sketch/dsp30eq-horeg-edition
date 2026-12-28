@@ -5,6 +5,7 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Virtualizer
 import android.os.Build
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -133,10 +134,10 @@ class DspAudioEngine private constructor() {
             limiter != null && limiter.isInUse
         }.getOrDefault(false)
 
+        _state.value = _state.value.copy(error = null)
         applyInternal(currentSettings)
         _state.value = _state.value.copy(
             initialized = true,
-            error = null,
             output = buildOutputInfo()
         )
     }
@@ -144,7 +145,7 @@ class DspAudioEngine private constructor() {
     @Synchronized
     fun setEnabled(enabled: Boolean) {
         val dp = dynamicsProcessing
-        if (dp == null) {
+        if (dp == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             _state.value = _state.value.copy(isEnabled = false)
             return
         }
@@ -167,7 +168,7 @@ class DspAudioEngine private constructor() {
     @Synchronized
     fun apply(settings: DspSettings) {
         currentSettings = settings.sanitized()
-        if (dynamicsProcessing == null) return
+        if (dynamicsProcessing == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         applyInternal(currentSettings)
         updateAuxEnabled(_state.value.isEnabled, currentSettings)
     }
@@ -230,18 +231,20 @@ class DspAudioEngine private constructor() {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.P)
     private fun applyInternal(settings: DspSettings) {
         val dp = dynamicsProcessing ?: return
         var hadError = false
 
-        // Pre-Amp + Balance diterapkan sebagai input gain per channel.
-        // Saat EQ rack di-bypass, pre-amp dinolkan; saat FX bypass, balance dinolkan.
+        // Pre-Amp (EQ) + Balance (FX) sebagai input gain per channel.
+        // Master Output adalah fader terpisah yang benar-benar mengontrol output (post-gain limiter).
         val balance = if (settings.fx.bypass) 0f else settings.fx.balance / 100f
         val leftTrim = if (balance > 0f) -BALANCE_MAX_DB * balance else 0f
         val rightTrim = if (balance < 0f) BALANCE_MAX_DB * balance else 0f
         val preampBase = if (settings.eq.bypass) 0f else settings.eq.preampDb
         val leftInput = (preampBase + leftTrim).coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
         val rightInput = (preampBase + rightTrim).coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
+        val masterVolumeDb = settings.masterVolumeDb.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB)
 
         val gains = EqSettings.normalizeGains(settings.eq.gains)
         for (channel in 0 until CHANNEL_COUNT) {
@@ -265,7 +268,7 @@ class DspAudioEngine private constructor() {
                                 Frequencies.frequency(Frequencies.BAND_COUNT - 1) to 0f
                             }
                             band.cutoffFrequency = frequency
-                            band.gain = gain.coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
+                            band.gain = gain.coerceIn(EQ_MIN_DB, EQ_MAX_DB)
                             band.isEnabled = true
                             eq.setBand(index, band)
                         }
@@ -304,13 +307,24 @@ class DspAudioEngine private constructor() {
             try {
                 val limiter = dp.getLimiterByChannelIndex(channel)
                 if (limiter != null && limiter.isInUse) {
-                    limiter.isEnabled = settings.limiter.enabled
+                    limiter.isEnabled = true
                     limiter.attackTime = settings.limiter.attackMs
                     limiter.releaseTime = settings.limiter.releaseMs
-                    limiter.ratio = settings.limiter.ratio
-                    limiter.threshold = settings.limiter.thresholdDb
-                    limiter.postGain = 0f
+                    limiter.ratio = if (settings.limiter.enabled) settings.limiter.ratio else 1f
+                    // Saat limiter dimatikan user, naikkan threshold agar tidak menekan sinyal,
+                    // tapi postGain tetap dipakai sebagai Master Output nyata.
+                    limiter.threshold = if (settings.limiter.enabled) {
+                        settings.limiter.thresholdDb
+                    } else {
+                        LIMITER_BYPASS_THRESHOLD_DB
+                    }
+                    limiter.postGain = masterVolumeDb
                     dp.setLimiterByChannelIndex(channel, limiter)
+                } else {
+                    // Tidak ada limiter hardware: jangan mengubah output secara diam-diam.
+                    if (kotlin.math.abs(masterVolumeDb) > 0.01f) {
+                        hadError = true
+                    }
                 }
             } catch (_: RuntimeException) {
                 hadError = true
@@ -318,9 +332,8 @@ class DspAudioEngine private constructor() {
         }
 
         val state = _state.value
-        _state.value = state.copy(
-            error = if (hadError) "Sebagian parameter DSP tidak didukung perangkat" else state.error
-        )
+        val warning = if (hadError) "Sebagian parameter DSP tidak didukung perangkat" else null
+        _state.value = state.copy(error = warning ?: if (state.error == "Sebagian parameter DSP tidak didukung perangkat") null else state.error)
     }
 
     private fun updateAuxEnabled(masterEnabled: Boolean, settings: DspSettings) {
@@ -352,23 +365,39 @@ class DspAudioEngine private constructor() {
     /**
      * Memetakan kurva 30 band ke jumlah band EQ hardware.
      * Jika hardware hanya mendukung N < 30 band, dipilih N frekuensi ISO
-     * yang tersebar merata dan gain diambil dari band terdekat.
+     * yang tersebar merata dengan rata-rata tertimbang tetangga (±1 band)
+     * agar respons EQ tidak melompat tajam antar band.
      */
     private fun mapCurveToHardware(gains: List<Float>, hardwareBands: Int): List<Pair<Float, Float>> {
         val count = minOf(hardwareBands, Frequencies.BAND_COUNT)
+        if (count >= Frequencies.BAND_COUNT) {
+            return List(Frequencies.BAND_COUNT) { index ->
+                Frequencies.iso30[index] to gains.getOrElse(index) { 0f }.coerceIn(EQ_MIN_DB, EQ_MAX_DB)
+            }
+        }
+        val last = Frequencies.BAND_COUNT - 1
         return List(count) { band ->
             val sourceIndex = if (count == 1) {
                 Frequencies.BAND_COUNT / 2
             } else {
-                (band * (Frequencies.BAND_COUNT - 1).toFloat() / (count - 1)).roundToInt()
-                    .coerceIn(0, Frequencies.BAND_COUNT - 1)
+                (band * last.toFloat() / (count - 1)).roundToInt().coerceIn(0, last)
             }
-            Frequencies.iso30[sourceIndex] to gains[sourceIndex]
+            // Kernel [0.25, 0.5, 0.25] melembutkan puncak/lembah saat downsampling (< 30 band).
+            var weightedGain = 0f
+            var weightSum = 0f
+            for (offset in -1..1) {
+                val i = (sourceIndex + offset).coerceIn(0, last)
+                val weight = if (offset == 0) 2f else 1f
+                weightedGain += gains.getOrElse(i) { 0f } * weight
+                weightSum += weight
+            }
+            Frequencies.iso30[sourceIndex] to (weightedGain / weightSum.coerceAtLeast(1f))
+                .coerceIn(EQ_MIN_DB, EQ_MAX_DB)
         }
     }
 
     private fun mbcFrequency(index: Int, bandCount: Int): Float {
-        val frequencies = listOf(80f, 250f, 600f, 1500f, 4000f, 10000f)
+        val frequencies = listOf(80f, 250f, 600f, 1500f, 4000f, 20000f)
         if (bandCount >= frequencies.size) {
             return frequencies.getOrElse(index) { frequencies.last() }
         }
@@ -399,6 +428,7 @@ class DspAudioEngine private constructor() {
     companion object {
         private const val CHANNEL_COUNT = 2
         private const val BALANCE_MAX_DB = 6f
+        private const val LIMITER_BYPASS_THRESHOLD_DB = 0f
 
         @Volatile
         private var instance: DspAudioEngine? = null

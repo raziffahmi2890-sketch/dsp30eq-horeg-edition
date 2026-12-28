@@ -84,7 +84,9 @@ class AudioDeviceProfileManager(context: Context) {
                 virtualizer = obj.optDouble("virtualizer", 0.0).toFloat()
                     .takeIf { it.isFinite() }?.coerceIn(0f, 1000f) ?: 0f,
                 balance = obj.optDouble("balance", 0.0).toFloat()
-                    .takeIf { it.isFinite() }?.coerceIn(-100f, 100f) ?: 0f
+                    .takeIf { it.isFinite() }?.coerceIn(-100f, 100f) ?: 0f,
+                masterVolumeDb = obj.optDouble("masterVolumeDb", 0.0).toFloat()
+                    .takeIf { it.isFinite() }?.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB) ?: 0f
             )
         } catch (_: Exception) {
             DeviceProfile(type = type)
@@ -98,7 +100,9 @@ class AudioDeviceProfileManager(context: Context) {
                 ?.coerceIn(PREAMP_MIN_DB, PREAMP_MAX_DB) ?: 0f,
             bassBoost = profile.bassBoost.takeIf { it.isFinite() }?.coerceIn(0f, 1000f) ?: 0f,
             virtualizer = profile.virtualizer.takeIf { it.isFinite() }?.coerceIn(0f, 1000f) ?: 0f,
-            balance = profile.balance.takeIf { it.isFinite() }?.coerceIn(-100f, 100f) ?: 0f
+            balance = profile.balance.takeIf { it.isFinite() }?.coerceIn(-100f, 100f) ?: 0f,
+            masterVolumeDb = profile.masterVolumeDb.takeIf { it.isFinite() }
+                ?.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB) ?: 0f
         )
         val obj = JSONObject()
         obj.put("gains", JSONArray().also { array -> safe.gains.forEach { array.put(it.toDouble()) } })
@@ -106,6 +110,7 @@ class AudioDeviceProfileManager(context: Context) {
         obj.put("bassBoost", safe.bassBoost.toDouble())
         obj.put("virtualizer", safe.virtualizer.toDouble())
         obj.put("balance", safe.balance.toDouble())
+        obj.put("masterVolumeDb", safe.masterVolumeDb.toDouble())
         prefs.edit().putString(profileKey(safe.type), obj.toString()).apply()
     }
 

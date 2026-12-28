@@ -57,7 +57,9 @@ jobs:
     needs: build
     name: Create GitHub Release
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Hanya publikasikan rilis otomatis dari CI jika variabel CI_RELEASE_ENABLED=true
+    # (setelah secret signing & LICENSE_SALT diisi), agar rilis lokal bertanda tangan tidak tertimpa.
+    if: startsWith(github.ref, 'refs/tags/v') && vars.CI_RELEASE_ENABLED == 'true'
 
     steps:
       - name: Download Built Artifacts

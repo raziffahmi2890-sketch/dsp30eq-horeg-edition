@@ -1,88 +1,186 @@
 package com.rafa.audiodsp
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun DspHomeScreen(viewModel: DspViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showActivationDialog by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            DspForegroundService.updateNotification(context)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     Scaffold(containerColor = ConsolePalette.Background) { insets ->
-        BoxWithConstraints(
+        // Padding diterapkan di Box luar agar BoxWithConstraints menerima
+        // constraints yang sudah dikurangi safe insets (cutout + nav bar).
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(insets)
+                .windowInsetsPadding(WindowInsets.displayCutout)
                 .background(ConsolePalette.Background)
         ) {
-            val compact = maxWidth < 720.dp
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ConsoleHeader(
-                    masterOn = state.masterOn,
-                    deviceLabel = "${state.output.deviceName} · ${state.activeDeviceType.shortLabel}",
-                    engineReady = state.engineInitialized,
-                    onMasterToggle = { viewModel.toggleMaster() },
-                    compact = compact
+            if (!state.license.dspAllowed) {
+                LicenseGateScreen(
+                    state = state.license,
+                    activationError = state.licenseError,
+                    onActivate = { viewModel.activateLicense(it) },
+                    onCopyDeviceCode = { viewModel.reportStatus("Kode perangkat disalin", false) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 4.dp, end = 20.dp, top = 2.dp, bottom = 2.dp)
                 )
-                RackTabBar(
-                    selected = state.selectedRack,
-                    onSelect = { viewModel.selectRack(it) },
-                    compact = compact
-                )
-                when (state.selectedRack) {
-                    RackId.EQ -> Rack1EqScreen(
-                        state = state,
-                        onPreampChange = { viewModel.setPreampDb(it) },
-                        onBandChange = { index, gain -> viewModel.setBandGain(index, gain) },
-                        onBandReset = { viewModel.resetBand(it) },
-                        onPaintRange = { fi, fg, ti, tg -> viewModel.paintCurve(fi, fg, ti, tg) },
-                        onResetFlat = { viewModel.resetFlat() },
-                        onBypassToggle = { viewModel.setEqBypass(!state.eqBypass) },
-                        onCurveModeChange = { viewModel.setCurveMode(it) },
-                        compact = compact,
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val compact = maxWidth < 720.dp
+                    val licenseLabel = when (state.license.status) {
+                        LicenseStatus.ACTIVE -> "AKTIF"
+                        LicenseStatus.TRIAL -> "${state.license.trialDaysLeft}H"
+                        LicenseStatus.EXPIRED -> "LOCK"
+                    }
+                    val licenseAccent = when (state.license.status) {
+                        LicenseStatus.ACTIVE -> ConsolePalette.Green
+                        LicenseStatus.TRIAL -> ConsolePalette.Gold
+                        LicenseStatus.EXPIRED -> ConsolePalette.Red
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 4.dp, end = 20.dp, top = 2.dp, bottom = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        ConsoleHeader(
+                            masterOn = state.masterOn,
+                            deviceLabel = "${state.output.deviceName} • ${state.activeDeviceType.shortLabel}",
+                            engineReady = state.engineInitialized,
+                            onMasterToggle = { viewModel.toggleMaster() },
+                            selectedRack = state.selectedRack,
+                            onSelectRack = { viewModel.selectRack(it) },
+                            compact = compact,
+                            licenseLabel = licenseLabel,
+                            licenseAccent = licenseAccent,
+                            onLicenseClick = {
+                                viewModel.dismissLicenseError()
+                                viewModel.refreshLicenseState()
+                                showActivationDialog = true
+                            }
+                        )
+                        val engineError = state.engineError
+                        if (engineError != null && state.selectedRack != RackId.ANALYZER) {
+                            Text(
+                                text = "DSP: $engineError",
+                                color = ConsolePalette.Red,
+                                fontSize = 7.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                            )
+                        }
+                        when (state.selectedRack) {
+                            RackId.EQ -> Rack1EqScreen(
+                                state = state,
+                                onPreampChange = { viewModel.setPreampDb(it) },
+                                onMasterVolumeChange = { viewModel.setMasterVolumeDb(it) },
+                                onBandChange = { index, gain -> viewModel.setBandGain(index, gain) },
+                                onBandReset = { viewModel.resetBand(it) },
+                                onPaintRange = { fi, fg, ti, tg -> viewModel.paintCurve(fi, fg, ti, tg) },
+                                onResetFlat = { viewModel.resetFlat() },
+                                onBypassToggle = { viewModel.setEqBypass(!state.eqBypass) },
+                                onCurveModeChange = { viewModel.setCurveMode(it) },
+                                compact = compact,
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
 
-                    RackId.DYNAMICS -> Rack2DynamicsScreen(
-                        state = state,
-                        onUpdateMbc = { transform -> viewModel.updateMbc(transform) },
-                        onUpdateLimiter = { transform -> viewModel.updateLimiter(transform) },
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    )
+                            RackId.DYNAMICS -> Rack2DynamicsScreen(
+                                state = state,
+                                onUpdateMbc = { transform -> viewModel.updateMbc(transform) },
+                                onUpdateLimiter = { transform -> viewModel.updateLimiter(transform) },
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
 
-                    RackId.FX -> Rack3FxScreen(
-                        state = state,
-                        onUpdateFx = { transform -> viewModel.updateFx(transform) },
-                        onBypassToggle = { viewModel.setFxBypass(!state.fx.bypass) },
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    )
+                            RackId.FX -> Rack3FxScreen(
+                                state = state,
+                                onUpdateFx = { transform -> viewModel.updateFx(transform) },
+                                onBypassToggle = { viewModel.setFxBypass(!state.fx.bypass) },
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
 
-                    RackId.PRESETS -> Rack4PresetScreen(
-                        state = state,
-                        viewModel = viewModel,
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    )
+                            RackId.PRESETS -> Rack4PresetScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
 
-                    RackId.ANALYZER -> Rack5AnalyzerScreen(
-                        state = state,
-                        viewModel = viewModel,
-                        compact = compact,
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                            RackId.ANALYZER -> Rack5AnalyzerScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                compact = compact,
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                if (showActivationDialog) {
+                    ActivationDialog(
+                        state = state.license,
+                        activationError = state.licenseError,
+                        onDismiss = {
+                            viewModel.dismissLicenseError()
+                            showActivationDialog = false
+                        },
+                        onActivate = { viewModel.activateLicense(it) },
+                        onCopyDeviceCode = { viewModel.reportStatus("Kode perangkat disalin", false) }
                     )
                 }
             }

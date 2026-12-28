@@ -19,6 +19,7 @@ data class UiState(
     val curveMode: CurveMode = CurveMode.ANALOG_FADER,
     val eqGains: List<Float> = List(Frequencies.BAND_COUNT) { 0f },
     val preampDb: Float = 0f,
+    val masterVolumeDb: Float = 0f,
     val eqBypass: Boolean = false,
     val mbc: MbcSettings = MbcSettings(),
     val limiter: LimiterSettings = LimiterSettings(),
@@ -34,7 +35,9 @@ data class UiState(
     val savedProfiles: Set<DeviceProfileType> = emptySet(),
     val spectrum: SpectrumState = SpectrumState(),
     val engineInitialized: Boolean = false,
-    val engineError: String? = null
+    val engineError: String? = null,
+    val license: LicenseState = LicenseState(),
+    val licenseError: String? = null
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
@@ -43,6 +46,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = PresetRepository(application)
     private val deviceManager = AudioDeviceProfileManager(application)
     private val analyzer = SpectrumAnalyzer()
+    private val licenseManager = LicenseManager.getInstance(application)
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState
@@ -83,6 +87,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             engine.state.collect { engineState ->
                 _uiState.update {
                     it.copy(
+                        masterOn = engineState.isEnabled,
                         output = engineState.output,
                         engineInitialized = engineState.initialized,
                         engineError = engineState.error
@@ -98,8 +103,13 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
         engine.initialize(application)
         engine.apply(collectSettings(_uiState.value))
+        val initialLicense = licenseManager.refresh()
+        if (!initialLicense.dspAllowed) engine.setEnabled(false)
         _uiState.update {
-            it.copy(masterOn = engine.state.value.isEnabled)
+            it.copy(
+                masterOn = initialLicense.dspAllowed && engine.state.value.isEnabled,
+                license = initialLicense
+            )
         }
 
         if (deviceManager.autoSwitchEnabled && deviceManager.hasProfile(activeType)) {
@@ -107,17 +117,84 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         deviceManager.startListening { onAudioDeviceChanged() }
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000L)
+                checkLicenseExpiry()
+            }
+        }
+    }
+
+    // ---------- Lisensi & trial ----------
+
+    fun refreshLicenseState() {
+        _uiState.update { it.copy(license = licenseManager.refresh()) }
+    }
+
+    fun dismissLicenseError() {
+        _uiState.update { it.copy(licenseError = null) }
+    }
+
+    fun activateLicense(code: String) {
+        when (val result = licenseManager.activate(code)) {
+            is LicenseActivationResult.Success -> {
+                _uiState.update {
+                    it.copy(
+                        license = licenseManager.currentState(),
+                        licenseError = null,
+                        statusMessage = "Lisensi aktif hingga ${result.expiresOn}",
+                        statusIsError = false
+                    )
+                }
+                DspForegroundService.updateNotification(getApplication())
+            }
+            is LicenseActivationResult.Failure -> {
+                _uiState.update {
+                    it.copy(license = licenseManager.currentState(), licenseError = result.reason)
+                }
+            }
+        }
+    }
+
+    private fun checkLicenseExpiry() {
+        val previous = _uiState.value.license
+        val current = licenseManager.refresh()
+        if (previous.dspAllowed && !current.dspAllowed) {
+            engine.setEnabled(false)
+            analyzer.stop()
+            _uiState.update {
+                it.copy(
+                    license = current,
+                    masterOn = false,
+                    statusMessage = "Trial habis • DSP dikunci, masukkan kode aktivasi",
+                    statusIsError = true
+                )
+            }
+            DspForegroundService.updateNotification(getApplication())
+        } else if (previous != current) {
+            _uiState.update { it.copy(license = current) }
+        }
     }
 
     // ---------- Master & transport ----------
 
     fun setMasterEnabled(enabled: Boolean) {
+        if (enabled && licenseManager.isExpired()) {
+            _uiState.update {
+                it.copy(
+                    license = licenseManager.currentState(),
+                    licenseError = "Trial ${BuildConfig.TRIAL_DAYS} hari habis • masukkan kode aktivasi"
+                )
+            }
+            return
+        }
         engine.setEnabled(enabled)
         val engineState = engine.state.value
         val actual = engineState.isEnabled
         _uiState.update {
             it.copy(masterOn = actual, engineError = engineState.error)
         }
+        DspForegroundService.updateNotification(getApplication())
         if (enabled && !actual) {
             reportStatus("DSP tidak dapat diaktifkan pada perangkat ini", isError = true)
         } else if (!enabled) {
@@ -284,6 +361,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 statusIsError = false
             )
         }
+        repository.lastSelectedPresetId = preset.id
     }
 
     fun deleteSelectedPreset() {
@@ -303,9 +381,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 statusIsError = false
             )
         }
-        if (state.selectedPresetId == selected.id) {
-            repository.lastSelectedPresetId = EqPresets.FLAT_ID
-        }
+        repository.lastSelectedPresetId = EqPresets.FLAT_ID
     }
 
     fun exportConfigJson(): String {
@@ -334,6 +410,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 eqGains = settings.eq.gains,
                 preampDb = settings.eq.preampDb,
+                masterVolumeDb = settings.masterVolumeDb,
                 eqBypass = settings.eq.bypass,
                 mbc = settings.mbc,
                 limiter = settings.limiter,
@@ -362,7 +439,8 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             preampDb = state.preampDb,
             bassBoost = state.fx.bassBoost,
             virtualizer = state.fx.virtualizer,
-            balance = state.fx.balance
+            balance = state.fx.balance,
+            masterVolumeDb = state.masterVolumeDb
         )
         deviceManager.saveProfile(profile)
         _uiState.update {
@@ -381,6 +459,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 eqGains = profile.gains,
                 preampDb = profile.preampDb,
+                masterVolumeDb = profile.masterVolumeDb,
                 fx = it.fx.copy(
                     bassBoost = profile.bassBoost,
                     virtualizer = profile.virtualizer,
@@ -441,6 +520,12 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---------- Internal ----------
 
+    fun setMasterVolumeDb(value: Float) {
+        val clamped = value.takeIf { it.isFinite() }?.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB) ?: 0f
+        _uiState.update { it.copy(masterVolumeDb = clamped) }
+        scheduleApply()
+    }
+
     private fun collectSettings(state: UiState): DspSettings = DspSettings(
         eq = EqSettings(
             gains = state.eqGains,
@@ -449,7 +534,8 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         ),
         mbc = state.mbc,
         limiter = state.limiter,
-        fx = state.fx
+        fx = state.fx,
+        masterVolumeDb = state.masterVolumeDb
     ).sanitized()
 
     private fun scheduleApply(immediate: Boolean = false) {

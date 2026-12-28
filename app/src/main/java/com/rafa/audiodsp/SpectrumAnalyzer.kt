@@ -7,6 +7,8 @@ import android.media.audiofx.Visualizer
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -22,6 +24,7 @@ class SpectrumAnalyzer {
     private val _state = MutableStateFlow(SpectrumState())
     val state: StateFlow<SpectrumState> = _state
 
+    private val smoothedLock = Any()
     private var smoothed = FloatArray(Frequencies.BAND_COUNT)
 
     @Synchronized
@@ -60,10 +63,10 @@ class SpectrumAnalyzer {
                         sum += normalized * normalized
                     }
                     val rms = sqrt(sum / waveform.size).toFloat().coerceIn(0f, 1f)
-                    val level = rms
-                    val current = _state.value
-                    val newPeak = max(level, current.peak * 0.94f)
-                    _state.value = current.copy(level = level, peak = newPeak)
+                    _state.update { current ->
+                        val newPeak = max(rms, current.peak * 0.94f)
+                        current.copy(level = rms, peak = newPeak)
+                    }
                 }
 
                 override fun onFftDataCapture(
@@ -72,36 +75,47 @@ class SpectrumAnalyzer {
                     samplingRate: Int
                 ) {
                     if (fft == null || fft.size < 4) return
-                    val rate = (samplingRate.takeIf { it > 0 }
-                        ?: runCatching { visualizer?.samplingRate }.getOrNull()
-                        ?: 44100).toFloat()
+                    // Android Visualizer melaporkan samplingRate dalam milliHertz (mis. 48_000_000).
+                    val rawRate = samplingRate.takeIf { it > 0 }
+                        ?: runCatching { visualizer?.samplingRate }.getOrNull()?.takeIf { it > 0 }
+                        ?: DEFAULT_SAMPLE_RATE_MHZ
+                    val rateHz = (rawRate / 1000f).coerceAtLeast(1000f)
                     val binCount = fft.size / 2
-                    val maxFrequency = rate / 2f
+                    val maxFrequency = rateHz / 2f
                     val ratio = MAX_FREQ / MIN_FREQ
+                    val maxBin = (binCount - 1).coerceAtLeast(1)
                     val bands = FloatArray(Frequencies.BAND_COUNT)
 
-                    for (band in 0 until Frequencies.BAND_COUNT) {
-                        val lowFreq = MIN_FREQ * ratio.pow(band.toFloat() / Frequencies.BAND_COUNT)
-                        val highFreq = MIN_FREQ * ratio.pow((band + 1).toFloat() / Frequencies.BAND_COUNT)
-                        val binLow = ((lowFreq / maxFrequency) * binCount).toInt()
-                            .coerceIn(1, (binCount - 1).coerceAtLeast(1))
-                        val binHigh = ((highFreq / maxFrequency) * binCount).toInt()
-                            .coerceIn(binLow, (binCount - 1).coerceAtLeast(binLow))
-                        var magnitude = 0
-                        for (bin in binLow..binHigh) {
-                            if (bin < fft.size) {
-                                magnitude = max(magnitude, fft[bin].toInt() and 0xFF)
+                    synchronized(smoothedLock) {
+                        for (band in 0 until Frequencies.BAND_COUNT) {
+                            val lowFreq = MIN_FREQ * ratio.pow(band.toFloat() / Frequencies.BAND_COUNT)
+                            val highFreq = MIN_FREQ * ratio.pow((band + 1).toFloat() / Frequencies.BAND_COUNT)
+                            val binLow = ((lowFreq / maxFrequency) * binCount).toInt()
+                                .coerceIn(1, maxBin)
+                            val binHigh = ((highFreq / maxFrequency) * binCount).toInt()
+                                .coerceIn(binLow, maxBin)
+                            var magnitude = 0f
+                            // Format FFT Visualizer: pasangan signed byte interleaved [Re_k, Im_k].
+                            // Indeks 0 berisi DC (fft[0]) & Nyquist (fft[1]); bin 1..binCount-1 ada di 2*k dan 2*k+1.
+                            for (bin in binLow..binHigh) {
+                                val reIndex = bin * 2
+                                val imIndex = reIndex + 1
+                                if (imIndex < fft.size) {
+                                    val re = fft[reIndex].toFloat()
+                                    val im = fft[imIndex].toFloat()
+                                    val mag = hypot(re, im)
+                                    if (mag > magnitude) magnitude = mag
+                                }
                             }
+                            val raw = (magnitude / FFT_MAGNITUDE_SCALE).coerceIn(0f, 1f)
+                            val previous = smoothed[band]
+                            val next = max(raw, previous * 0.74f)
+                            smoothed[band] = next
+                            bands[band] = next
                         }
-                        val raw = (magnitude / 255f).coerceIn(0f, 1f)
-                        val previous = smoothed[band]
-                        val next = max(raw, previous * 0.74f)
-                        smoothed[band] = next
-                        bands[band] = next
                     }
 
-                    val current = _state.value
-                    _state.value = current.copy(bands = bands.toList())
+                    _state.update { current -> current.copy(bands = bands.toList()) }
                 }
             }
 
@@ -121,7 +135,9 @@ class SpectrumAnalyzer {
             }
 
             visualizer = viz
-            smoothed = FloatArray(Frequencies.BAND_COUNT)
+            synchronized(smoothedLock) {
+                smoothed = FloatArray(Frequencies.BAND_COUNT)
+            }
             _state.value = SpectrumState(
                 bands = List(Frequencies.BAND_COUNT) { 0f },
                 isActive = true
@@ -142,12 +158,16 @@ class SpectrumAnalyzer {
             runCatching { viz.setEnabled(false) }
             runCatching { viz.release() }
         }
-        smoothed = FloatArray(Frequencies.BAND_COUNT)
+        synchronized(smoothedLock) {
+            smoothed = FloatArray(Frequencies.BAND_COUNT)
+        }
         _state.value = SpectrumState()
     }
 
     private companion object {
         const val MIN_FREQ = 25f
         const val MAX_FREQ = 20000f
+        const val DEFAULT_SAMPLE_RATE_MHZ = 44_100_000
+        const val FFT_MAGNITUDE_SCALE = 128f
     }
 }

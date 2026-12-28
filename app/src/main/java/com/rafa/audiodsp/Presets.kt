@@ -35,15 +35,27 @@ object EqPresets {
     const val BAND_COUNT = Frequencies.BAND_COUNT
     const val FLAT_ID = "builtin:flat"
 
-    private fun preset(id: String, name: String, vararg gains: Float): EqPreset {
+    private fun preset(
+        id: String,
+        name: String,
+        vararg gains: Float,
+        preampDb: Float = 0f,
+        bassBoost: Float = 0f,
+        virtualizer: Float = 0f,
+        balance: Float = 0f
+    ): EqPreset {
         require(gains.size == BAND_COUNT) { "Kurva bawaan harus 30 band" }
         val safeGains = EqSettings.normalizeGains(gains.toList())
         return EqPreset(
             id = "builtin:$id",
             name = name,
             gains = safeGains,
+            preampDb = preampDb,
+            bassBoost = bassBoost,
+            virtualizer = virtualizer,
+            balance = balance,
             builtIn = true
-        )
+        ).sanitized()
     }
 
     fun flatGains(): List<Float> = List(BAND_COUNT) { 0f }
@@ -62,6 +74,33 @@ object EqPresets {
             8f, 8f, 7.5f, 7f, 6.5f, 6f, 5f, 4.5f, 4f, 3.5f,
             3f, 2.5f, 2f, 1.5f, 1f, 0.5f, 0f, 0f, 0f, 0f,
             0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f
+        ),
+        preset(
+            "horeg", "Horeg",
+            8.5f, 9.5f, 10f, 9.5f, 8f, 6.5f, 5f, 3f, 1f, -1f,
+            -2.5f, -3f, -2.5f, -1.5f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f,
+            2.5f, 3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 5f, 4f, 3f,
+            preampDb = -4f,
+            bassBoost = 350f,
+            virtualizer = 150f
+        ),
+        preset(
+            "horeg_dangdut", "Horeg Dangdut",
+            7f, 8f, 8.5f, 8.5f, 8f, 7.5f, 6.5f, 5f, 2.5f, 0f,
+            -2f, -2.5f, -2f, -1f, 0f, 1f, 2f, 2.5f, 3f, 3.5f,
+            3.5f, 3.5f, 3f, 3f, 3.5f, 4f, 4f, 3.5f, 2.5f, 2f,
+            preampDb = -4f,
+            bassBoost = 300f,
+            virtualizer = 120f
+        ),
+        preset(
+            "horeg_karnaval", "Horeg Karnaval",
+            10.5f, 11.5f, 12f, 11.5f, 10f, 8f, 6f, 3.5f, 0.5f, -2f,
+            -3.5f, -4f, -3.5f, -2.5f, -1.5f, -0.5f, 0.5f, 1f, 1.5f, 2.5f,
+            3.5f, 4.5f, 5f, 5.5f, 6f, 6.5f, 6.5f, 5.5f, 4.5f, 3.5f,
+            preampDb = -5.5f,
+            bassBoost = 500f,
+            virtualizer = 220f
         ),
         preset(
             "vocal", "Vocal",
@@ -105,6 +144,7 @@ object ConfigJson {
         root.put("app", "RafaDSP")
         root.put("version", VERSION)
         root.put("name", name.trim().take(40).ifEmpty { "RafaDSP Config" })
+        root.put("masterVolumeDb", safe.masterVolumeDb.toDouble())
 
         val eq = JSONObject()
         eq.put("preampDb", safe.eq.preampDb.toDouble())
@@ -195,9 +235,16 @@ object ConfigJson {
             fxDefaults
         }
 
+        val masterVolumeDb = root.optFloat("masterVolumeDb", 0f)
         return ExportedConfig(
             name = root.optString("name").trim().ifEmpty { "Imported Config" }.take(40),
-            settings = DspSettings(eq = eq, mbc = mbc, limiter = limiter, fx = fx).sanitized()
+            settings = DspSettings(
+                eq = eq,
+                mbc = mbc,
+                limiter = limiter,
+                fx = fx,
+                masterVolumeDb = masterVolumeDb
+            ).sanitized()
         )
     }
 

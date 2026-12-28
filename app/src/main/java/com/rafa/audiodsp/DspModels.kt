@@ -6,10 +6,10 @@ internal const val EQ_MIN_DB = -15f
 internal const val EQ_MAX_DB = 15f
 internal const val PREAMP_MIN_DB = -15f
 internal const val PREAMP_MAX_DB = 15f
-internal const val ENGINE_MIN_GAIN_DB = -15f
-internal const val ENGINE_MAX_GAIN_DB = 15f
-
-enum class EqChannel { LEFT, RIGHT }
+internal const val MASTER_MIN_DB = -60f
+internal const val MASTER_MAX_DB = 12f
+internal const val ENGINE_MIN_GAIN_DB = -60f
+internal const val ENGINE_MAX_GAIN_DB = 12f
 
 enum class CurveMode(val label: String) {
     ANALOG_FADER("FADER ANALOG"),
@@ -17,11 +17,11 @@ enum class CurveMode(val label: String) {
 }
 
 enum class RackId(val index: Int, val title: String, val subtitle: String) {
-    EQ(1, "RACK 1", "30-BAND EQ & PRE-AMP"),
-    DYNAMICS(2, "RACK 2", "MBC & LIMITER"),
-    FX(3, "RACK 3", "BASS BOOST & STEREO"),
-    PRESETS(4, "RACK 4", "PRESET & DEVICE PROFILE"),
-    ANALYZER(5, "RACK 5", "SPECTRUM & OUTPUT INFO")
+    EQ(1, "EQUALIZER", "30-BAND EQ & MASTER"),
+    DYNAMICS(2, "DYNAMICS", "MBC & LIMITER"),
+    FX(3, "FX", "BASS BOOST & STEREO"),
+    PRESETS(4, "PRESETS", "LIBRARY & DEVICE PROFILE"),
+    ANALYZER(5, "ANALYZER", "SPECTRUM & OUTPUT")
 }
 
 enum class DeviceProfileType(val label: String, val shortLabel: String) {
@@ -97,13 +97,15 @@ data class DspSettings(
     val eq: EqSettings = EqSettings(),
     val mbc: MbcSettings = MbcSettings(),
     val limiter: LimiterSettings = LimiterSettings(),
-    val fx: FxSettings = FxSettings()
+    val fx: FxSettings = FxSettings(),
+    val masterVolumeDb: Float = 0f
 ) {
     fun sanitized(): DspSettings = copy(
         eq = eq.sanitized(),
         mbc = mbc.sanitized(),
         limiter = limiter.sanitized(),
-        fx = fx.sanitized()
+        fx = fx.sanitized(),
+        masterVolumeDb = masterVolumeDb.takeIf { it.isFinite() }?.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB) ?: 0f
     )
 }
 
@@ -113,7 +115,8 @@ data class DeviceProfile(
     val preampDb: Float = 0f,
     val bassBoost: Float = 0f,
     val virtualizer: Float = 0f,
-    val balance: Float = 0f
+    val balance: Float = 0f,
+    val masterVolumeDb: Float = 0f
 )
 
 data class OutputInfo(

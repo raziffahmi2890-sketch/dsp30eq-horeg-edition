@@ -1,5 +1,12 @@
 package com.rafa.audiodsp
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,12 +31,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -88,148 +99,199 @@ fun ConsoleHeader(
     deviceLabel: String,
     engineReady: Boolean,
     onMasterToggle: () -> Unit,
-    compact: Boolean,
-    modifier: Modifier = Modifier
+    selectedRack: RackId,
+    onSelectRack: (RackId) -> Unit,
+    @Suppress("UNUSED_PARAMETER") compact: Boolean,
+    modifier: Modifier = Modifier,
+    licenseLabel: String? = null,
+    licenseAccent: Color = ConsolePalette.Gold,
+    onLicenseClick: (() -> Unit)? = null
 ) {
-    val height = if (compact) 74.dp else 56.dp
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(height),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .height(54.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier
-                .weight(1.6f)
+                .weight(1.0f)
                 .fillMaxHeight()
-                .consolePanel(shape = RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp),
+                .consolePanel(shape = RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(
-                    text = "GLOBAL OUTPUT DSP CONSOLE",
-                    color = ConsolePalette.CyanSoft,
-                    fontSize = 7.sp,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.sp,
-                    maxLines = 1
-                )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                 Text(
                     text = "RafaDSP 2.0",
                     color = ConsolePalette.TextPrimary,
-                    fontSize = if (compact) 16.sp else 18.sp,
+                    fontSize = 12.sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
-                if (compact) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val statusColor = when { masterOn -> ConsolePalette.Green; engineReady -> ConsolePalette.Gold; else -> ConsolePalette.Red }
+                    val statusText = when { masterOn -> "ACTIVE"; engineReady -> "STANDBY"; else -> "OFFLINE" }
+                    Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(statusColor))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(statusText, color = statusColor, fontSize = 6.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
+                    Text("  •  $deviceLabel", color = ConsolePalette.TextMuted, fontSize = 6.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                }
+            }
+        }
+
+        // Menu fitur (gabung header, 1 baris)
+        Row(
+            modifier = Modifier
+                .weight(1.7f)
+                .fillMaxHeight()
+                .consolePanel(shape = RoundedCornerShape(8.dp))
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 3.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RackId.entries.forEach { rack ->
+                val active = rack == selectedRack
+                val shape = RoundedCornerShape(6.dp)
+                val borderColor = if (active) ConsolePalette.Cyan else Color(0xFF2A3442)
+                val bg = if (active) Brush.verticalGradient(listOf(Color(0xFF0B3A44), Color(0xFF0A1C24))) else Brush.verticalGradient(listOf(Color(0xFF1A1A24), Color(0xFF101018)))
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clip(shape)
+                        .background(bg, shape)
+                        .border(1.dp, borderColor, shape)
+                        .clickable { onSelectRack(rack) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        text = "30-BAND ISO · SESSION 0",
-                        color = ConsolePalette.TextDim,
-                        fontSize = 6.5.sp,
+                        text = rack.title,
+                        color = if (active) ConsolePalette.Cyan else ConsolePalette.TextPrimary,
+                        fontSize = 8.sp,
                         fontFamily = FontFamily.Monospace,
-                        maxLines = 1
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.3.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
-            if (!compact) {
-                Text(
-                    text = "30-BAND ISO 1/3 OCT",
-                    color = ConsolePalette.Gold,
-                    fontSize = 8.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
+        }
+
+        if (licenseLabel != null) {
+            Box(
+                modifier = Modifier
+                    .width(54.dp)
+                    .fillMaxHeight()
+                    .consolePanel(
+                        shape = RoundedCornerShape(8.dp),
+                        borderColor = licenseAccent.copy(alpha = 0.55f),
+                        topColor = Color(0xFF1A1711),
+                        bottomColor = Color(0xFF0E0D0A)
+                    )
+                    .then(if (onLicenseClick != null) Modifier.clickable(onClick = onLicenseClick) else Modifier),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(licenseAccent)
+                    )
+                    Text(
+                        licenseLabel,
+                        color = licenseAccent,
+                        fontSize = 7.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
 
-        Column(
-            modifier = Modifier
-                .weight(1.1f)
-                .fillMaxHeight()
-                .consolePanel(shape = RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = "DSP STATUS",
-                color = ConsolePalette.Gold,
-                fontSize = 6.5.sp,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.8.sp,
-                maxLines = 1
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                masterOn -> ConsolePalette.Green
-                                engineReady -> ConsolePalette.Gold
-                                else -> ConsolePalette.Red
-                            }
-                        )
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = when {
-                        masterOn -> "AKTIF"
-                        engineReady -> "STANDBY"
-                        else -> "OFFLINE"
-                    },
-                    color = when {
-                        masterOn -> ConsolePalette.Green
-                        engineReady -> ConsolePalette.Gold
-                        else -> ConsolePalette.Red
-                    },
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1
-                )
-            }
-            Text(
-                text = deviceLabel,
-                color = ConsolePalette.TextMuted,
-                fontSize = 7.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
+        val masterTop by animateColorAsState(
+            targetValue = if (masterOn) Color(0xFF0B3A44) else Color(0xFF1A1A24),
+            animationSpec = tween(240),
+            label = "masterTop"
+        )
+        val masterBorder by animateColorAsState(
+            targetValue = if (masterOn) ConsolePalette.Cyan else ConsolePalette.Border,
+            animationSpec = tween(240),
+            label = "masterBorder"
+        )
+        val masterIndicator by animateColorAsState(
+            targetValue = if (masterOn) ConsolePalette.Cyan else Color(0xFF453B5C),
+            animationSpec = tween(240),
+            label = "masterIndicator"
+        )
+        val masterDotX by animateDpAsState(
+            targetValue = if (masterOn) 6.dp else 0.dp,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 420f),
+            label = "masterDotX"
+        )
+        val masterDotSize by animateDpAsState(
+            targetValue = if (masterOn) 8.dp else 7.dp,
+            animationSpec = tween(240),
+            label = "masterDotSize"
+        )
+        val masterGlow by animateFloatAsState(
+            targetValue = if (masterOn) 0.35f else 0f,
+            animationSpec = tween(240),
+            label = "masterGlow"
+        )
         Box(
             modifier = Modifier
-                .width(if (compact) 86.dp else 108.dp)
+                .width(66.dp)
                 .fillMaxHeight()
                 .consolePanel(
-                    shape = RoundedCornerShape(10.dp),
-                    borderColor = if (masterOn) ConsolePalette.Cyan else ConsolePalette.Border
+                    shape = RoundedCornerShape(8.dp),
+                    borderColor = masterBorder,
+                    topColor = masterTop,
+                    bottomColor = Color(0xFF0E1018)
                 )
                 .clickable(onClick = onMasterToggle),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (masterOn) ConsolePalette.Cyan else Color(0xFF453B5C))
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (masterOn) "DSP ON" else "DSP OFF",
-                    color = if (masterOn) ConsolePalette.Cyan else ConsolePalette.TextPrimary,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(modifier = Modifier.width(20.dp).height(15.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = masterDotX)
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(masterIndicator.copy(alpha = masterGlow))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(x = masterDotX + (12.dp - masterDotSize) / 2)
+                            .size(masterDotSize)
+                            .clip(CircleShape)
+                            .background(masterIndicator)
+                    )
+                }
+                Crossfade(targetState = masterOn, animationSpec = tween(180), label = "masterLabel") { on ->
+                    Text(
+                        if (on) "ON" else "OFF",
+                        color = if (on) ConsolePalette.Cyan else ConsolePalette.TextPrimary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                    )
+                }
             }
         }
     }
@@ -303,38 +365,74 @@ fun TogglePill(
     showDot: Boolean = false
 ) {
     val shape = RoundedCornerShape(6.dp)
-    val background = if (active) {
-        Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), Color(0xFF101820)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xFF1A1A24), Color(0xFF101018)))
-    }
+    val topColor by animateColorAsState(
+        targetValue = if (active) accent.copy(alpha = 0.28f) else Color(0xFF1A1A24),
+        animationSpec = tween(220),
+        label = "pillTop"
+    )
+    val bottomColor by animateColorAsState(
+        targetValue = if (active) Color(0xFF101820) else Color(0xFF101018),
+        animationSpec = tween(220),
+        label = "pillBottom"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (active) accent else Color(0xFF303B4A),
+        animationSpec = tween(220),
+        label = "pillBorder"
+    )
+    val dotColor by animateColorAsState(
+        targetValue = if (active) accent else Color(0xFF4B5563),
+        animationSpec = tween(220),
+        label = "pillDot"
+    )
+    val dotScale by animateFloatAsState(
+        targetValue = if (active) 1.15f else 0.85f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 420f),
+        label = "pillDotScale"
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (active) 0.35f else 0f,
+        animationSpec = tween(220),
+        label = "pillGlow"
+    )
     Row(
         modifier = modifier
             .height(28.dp)
             .clip(shape)
-            .background(background, shape)
-            .border(1.dp, if (active) accent else Color(0xFF303B4A), shape)
+            .background(Brush.verticalGradient(listOf(topColor, bottomColor)), shape)
+            .border(1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(
-            text = text,
-            color = if (active) ConsolePalette.TextPrimary else ConsolePalette.TextMuted,
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.3.sp,
-            maxLines = 1
-        )
-        if (showDot) {
-            Box(
-                modifier = Modifier
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(if (active) accent else Color(0xFF4B5563))
+        Crossfade(targetState = active, animationSpec = tween(160), label = "pillText") { on ->
+            Text(
+                text = text,
+                color = if (on) ConsolePalette.TextPrimary else ConsolePalette.TextMuted,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.3.sp,
+                maxLines = 1
             )
+        }
+        if (showDot) {
+            Box(modifier = Modifier.size(11.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .clip(CircleShape)
+                        .background(dotColor.copy(alpha = glow))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .scale(dotScale)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
         }
     }
 }
@@ -479,11 +577,13 @@ fun ConsolePanelCard(
     topColor: Color = ConsolePalette.PanelTop,
     bottomColor: Color = ConsolePalette.PanelBottom,
     scrollable: Boolean = false,
+    contentPadding: Dp = 10.dp,
+    verticalSpacing: Dp = 7.dp,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     var columnModifier = modifier
         .consolePanel(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(8.dp),
             borderColor = borderColor,
             topColor = topColor,
             bottomColor = bottomColor
@@ -492,8 +592,8 @@ fun ConsolePanelCard(
         columnModifier = columnModifier.verticalScroll(rememberScrollState())
     }
     Column(
-        modifier = columnModifier.padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = columnModifier.padding(contentPadding),
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         content = content
     )
 }
