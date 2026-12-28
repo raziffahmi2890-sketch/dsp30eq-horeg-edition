@@ -309,8 +309,9 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             textAlign = Paint.Align.CENTER
         }
     }
-    // Menyimpan state peak hold untuk setiap band agar ada efek falling peak ala DAW
-    val peakHeights = remember { FloatArray(Frequencies.BAND_COUNT) }
+    // Menggunakan 60 bar (densitas tinggi ala DAW) dengan interpolasi linear dari 30 band asli
+    val renderBarCount = 60
+    val peakHeights = remember { FloatArray(renderBarCount) }
 
     Box(
         modifier = modifier
@@ -323,9 +324,8 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             val h = size.height
             val labelHeight = 10.dp.toPx()
             val plotBottom = (h - labelHeight).coerceAtLeast(1f)
-            val barCount = Frequencies.BAND_COUNT
-            val gap = 1.5.dp.toPx()
-            val barWidth = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(1f)
+            val gap = 0.8.dp.toPx() // Gap lebih rapat ala DAW
+            val barWidth = ((w - gap * (renderBarCount - 1)) / renderBarCount).coerceAtLeast(1f)
 
             // Grid dB horizontal ala DAW (-6dB, -12dB, -24dB)
             for (i in 0..3) {
@@ -333,16 +333,23 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
                 drawLine(Color(0xFF14202B), Offset(0f, y), Offset(w, y), 1f)
             }
 
-            for (index in 0 until barCount) {
-                val magnitude = bands.getOrElse(index) { 0f }.coerceIn(0f, 1f)
-                val barHeight = max(magnitude * plotBottom, if (magnitude > 0.01f) 2.dp.toPx() else 0f)
+            for (index in 0 until renderBarCount) {
+                // Interpolasi mulus dari 30 band asli ke 60 render bar
+                val srcPos = index.toFloat() / (renderBarCount - 1) * (bands.size - 1)
+                val srcIdx = srcPos.toInt().coerceIn(0, bands.size - 1)
+                val nextIdx = (srcIdx + 1).coerceIn(0, bands.size - 1)
+                val fraction = srcPos - srcIdx
+                val magnitude = (bands.getOrElse(srcIdx) { 0f } * (1f - fraction) + 
+                                 bands.getOrElse(nextIdx) { 0f } * fraction).coerceIn(0f, 1f)
+
+                val barHeight = max(magnitude * plotBottom, if (magnitude > 0.01f) 1.5.dp.toPx() else 0f)
 
                 // Peak hold & decay logic
                 val currentPeak = peakHeights[index]
                 if (barHeight >= currentPeak) {
                     peakHeights[index] = barHeight
                 } else {
-                    peakHeights[index] = max(currentPeak - 2.5f, barHeight) // Kecepatan turun peak
+                    peakHeights[index] = max(currentPeak - 2f, barHeight)
                 }
                 val peakTop = plotBottom - peakHeights[index]
 
@@ -354,12 +361,12 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
                     lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, magnitude / 0.82f)
                 }
 
-                // Background glow / transparan bar
+                // Background glow / transparan bar tipis
                 drawRoundRect(
-                    color = color.copy(alpha = 0.14f),
+                    color = color.copy(alpha = 0.12f),
                     topLeft = Offset(left, 0f),
                     size = Size(barWidth, plotBottom),
-                    cornerRadius = CornerRadius(barWidth * 0.25f, barWidth * 0.25f)
+                    cornerRadius = CornerRadius(barWidth * 0.2f, barWidth * 0.2f)
                 )
 
                 // Bar utama
@@ -368,16 +375,16 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
                         color = color,
                         topLeft = Offset(left, top),
                         size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(barWidth * 0.25f, barWidth * 0.25f)
+                        cornerRadius = CornerRadius(barWidth * 0.2f, barWidth * 0.2f)
                     )
                 }
 
-                // Peak cap (garis puncak ala DAW)
-                if (peakHeights[index] > 2.dp.toPx()) {
+                // Peak cap (garis puncak tipis ala DAW)
+                if (peakHeights[index] > 1.5.dp.toPx()) {
                     drawRect(
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = Color.White.copy(alpha = 0.9f),
                         topLeft = Offset(left, peakTop),
-                        size = Size(barWidth, 2.dp.toPx())
+                        size = Size(barWidth, 1.5.dp.toPx())
                     )
                 }
             }
@@ -385,9 +392,20 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             labelPaint.textSize = 6.sp.toPx()
             labelPaint.color = Color(0xFF8EA2B8).toArgb()
             val nativeCanvas = drawContext.canvas.nativeCanvas
-            for (index in listOf(0, 5, 10, 14, 17, 20, 23, 26, 29)) {
-                val center = (index + 0.5f) / barCount * w
-                nativeCanvas.drawText(Frequencies.label(index), center, h - 1.dp.toPx(), labelPaint)
+            // Label frekuensi utama di sepanjang sumbu 60 bar
+            for (freqIndex in listOf(0, 10, 20, 30, 40, 50, 59)) {
+                val center = (freqIndex + 0.5f) / renderBarCount * w
+                // Mapping label frekuensi perkiraan
+                val labelText = when(freqIndex) {
+                    0 -> "20Hz"
+                    10 -> "80Hz"
+                    20 -> "250Hz"
+                    30 -> "1kHz"
+                    40 -> "4kHz"
+                    50 -> "10kHz"
+                    else -> "20kHz"
+                }
+                nativeCanvas.drawText(labelText, center, h - 1.dp.toPx(), labelPaint)
             }
         }
     }
