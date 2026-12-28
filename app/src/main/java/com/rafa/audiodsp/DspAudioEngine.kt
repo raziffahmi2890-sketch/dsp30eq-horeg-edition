@@ -410,7 +410,7 @@ class DspAudioEngine private constructor() {
         val manager = deviceProfiles
         return OutputInfo(
             sampleRate = manager?.outputSampleRate() ?: 48000,
-            bitDepth = 16,
+            bitDepth = 24,
             framesPerBuffer = manager?.outputFramesPerBuffer() ?: 256,
             deviceName = manager?.activeDeviceName ?: "Default Output",
             deviceType = manager?.activeDeviceType ?: DeviceProfileType.SPEAKER,
