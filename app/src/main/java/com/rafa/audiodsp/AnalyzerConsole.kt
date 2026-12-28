@@ -309,6 +309,9 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             textAlign = Paint.Align.CENTER
         }
     }
+    // Menyimpan state peak hold untuk setiap band agar ada efek falling peak ala DAW
+    val peakHeights = remember { FloatArray(Frequencies.BAND_COUNT) }
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
@@ -324,13 +327,25 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             val gap = 1.5.dp.toPx()
             val barWidth = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(1f)
 
+            // Grid dB horizontal ala DAW (-6dB, -12dB, -24dB)
             for (i in 0..3) {
                 val y = plotBottom * i / 3f
-                drawLine(Color(0xFF1A2634), Offset(0f, y), Offset(w, y), 1f)
+                drawLine(Color(0xFF14202B), Offset(0f, y), Offset(w, y), 1f)
             }
+
             for (index in 0 until barCount) {
                 val magnitude = bands.getOrElse(index) { 0f }.coerceIn(0f, 1f)
                 val barHeight = max(magnitude * plotBottom, if (magnitude > 0.01f) 2.dp.toPx() else 0f)
+
+                // Peak hold & decay logic
+                val currentPeak = peakHeights[index]
+                if (barHeight >= currentPeak) {
+                    peakHeights[index] = barHeight
+                } else {
+                    peakHeights[index] = max(currentPeak - 2.5f, barHeight) // Kecepatan turun peak
+                }
+                val peakTop = plotBottom - peakHeights[index]
+
                 val left = index * (barWidth + gap)
                 val top = plotBottom - barHeight
                 val color = if (magnitude > 0.82f) {
@@ -338,12 +353,16 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
                 } else {
                     lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, magnitude / 0.82f)
                 }
+
+                // Background glow / transparan bar
                 drawRoundRect(
-                    color = color.copy(alpha = 0.16f),
+                    color = color.copy(alpha = 0.14f),
                     topLeft = Offset(left, 0f),
                     size = Size(barWidth, plotBottom),
                     cornerRadius = CornerRadius(barWidth * 0.25f, barWidth * 0.25f)
                 )
+
+                // Bar utama
                 if (barHeight > 0f) {
                     drawRoundRect(
                         color = color,
@@ -352,7 +371,17 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
                         cornerRadius = CornerRadius(barWidth * 0.25f, barWidth * 0.25f)
                     )
                 }
+
+                // Peak cap (garis puncak ala DAW)
+                if (peakHeights[index] > 2.dp.toPx()) {
+                    drawRect(
+                        color = Color.White.copy(alpha = 0.85f),
+                        topLeft = Offset(left, peakTop),
+                        size = Size(barWidth, 2.dp.toPx())
+                    )
+                }
             }
+
             labelPaint.textSize = 6.sp.toPx()
             labelPaint.color = Color(0xFF8EA2B8).toArgb()
             val nativeCanvas = drawContext.canvas.nativeCanvas
