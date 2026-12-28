@@ -2,11 +2,16 @@ package com.rafa.audiodsp
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,9 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -47,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** Palet warna konsol gelap pro-audio. */
 object ConsolePalette {
@@ -93,6 +103,56 @@ fun Modifier.consolePanel(
         .border(borderWidth, borderBrush, shape)
 }
 
+/**
+ * Animasi denyutan gelombang sinus (sine wave ripple) di area header RafaDSP 2.0.
+ * Menggambar beberapa gelombang sinus dengan fase yang berputar sehingga terlihat "denyutan".
+ */
+@Composable
+fun SineRippleEffect(
+    modifier: Modifier = Modifier,
+    waveCount: Int = 3,
+    color: Color = ConsolePalette.Cyan.copy(alpha = 0.5f),
+    strokeWidth: Dp = 1.5.dp,
+) {
+    val transition = rememberInfiniteTransition(label = "sineRippleEffect")
+    val phaseState = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(6000), RepeatMode.Restart)
+    )
+    val phase by phaseState
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val midY = h / 2f
+        val amp = h * 0.15f
+        val twoPi = 2f * PI.toFloat()
+        val steps = 200
+        repeat(waveCount) { i ->
+            val wavePhase = phase * twoPi + i * (twoPi / waveCount)
+            val path = Path()
+            var first = true
+            if (w > 0f) {
+                for (j in 0..steps) {
+                    val x = w * j / steps
+                    val y = midY + amp * sin(((x / w) * twoPi) * 2f + wavePhase)
+                    if (first) {
+                        path.moveTo(x, y)
+                        first = false
+                    } else {
+                        path.lineTo(x, y)
+                    }
+                }
+            }
+            drawPath(
+                path,
+                color,
+                style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+            )
+        }
+    }
+}
+
 @Composable
 fun ConsoleHeader(
     masterOn: Boolean,
@@ -122,25 +182,28 @@ fun ConsoleHeader(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-                Text(
-                    text = "RafaDSP 2.0",
-                    color = ConsolePalette.TextPrimary,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val statusColor = when { masterOn -> ConsolePalette.Green; engineReady -> ConsolePalette.Gold; else -> ConsolePalette.Red }
-                    val statusText = when { masterOn -> "ACTIVE"; engineReady -> "STANDBY"; else -> "OFFLINE" }
-                    Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(statusColor))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(statusText, color = statusColor, fontSize = 6.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
-                    Text("  •  $deviceLabel", color = ConsolePalette.TextMuted, fontSize = 6.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+            Box(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                    Text(
+                        text = "RafaDSP 2.0",
+                        color = ConsolePalette.TextPrimary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val statusColor = when { masterOn -> ConsolePalette.Green; engineReady -> ConsolePalette.Gold; else -> ConsolePalette.Red }
+                        val statusText = when { masterOn -> "ACTIVE"; engineReady -> "STANDBY"; else -> "OFFLINE" }
+                        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(statusColor))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(statusText, color = statusColor, fontSize = 6.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
+                        Text("  •  $deviceLabel", color = ConsolePalette.TextMuted, fontSize = 6.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                    }
                 }
+                SineRippleEffect(modifier = Modifier.matchParentSize())
             }
         }
 
