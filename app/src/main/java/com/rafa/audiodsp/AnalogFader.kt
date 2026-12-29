@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 private val EQ_SCALE_LABELS = listOf(15f, 12f, 9f, 6f, 3f, 0f, -3f, -6f, -9f, -12f, -15f)
@@ -54,6 +55,7 @@ private val EQ_SCALE_LABELS = listOf(15f, 12f, 9f, 6f, 3f, 0f, -3f, -6f, -9f, -1
  * - Tidak merebut gesture horizontal scroll induk.
  * - Double-tap knob mereset ke nilai default (0 dB).
  * - Tampilan track/slot + cap metalik ala fader hardware.
+ * - Strip LED kanan opsional (showMeter=true).
  */
 @Composable
 fun AnalogFader(
@@ -63,12 +65,14 @@ fun AnalogFader(
     onValueChange: (Float) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
-    minDb: Float = EQ_MIN_DB,
-    maxDb: Float = EQ_MAX_DB,
+    minDb: Float = -12f,
+    maxDb: Float = 12f,
     defaultDb: Float = 0f,
     stepDb: Float = 0.1f,
     width: Dp = 74.dp,
-    showScale: Boolean = true
+    showScale: Boolean = true,
+    showMeter: Boolean = false,
+    meterLevel: () -> Float = { 0f }
 ) {
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnReset by rememberUpdatedState(onReset)
@@ -84,6 +88,27 @@ fun AnalogFader(
     }
     val active = touched || abs(valueDb - defaultDb) > 0.05f
     val range = (maxDb - minDb).takeIf { it > 0f } ?: 1f
+    val peak by remember { 0f } // holder lokal per fader, decay per tick gambar
+
+    // Warna segmen strip dihitung sekali via remember (konstan per ukuran),
+    // bukan di dalam draw per frame. Gunakan width parameter sebagai dependency.
+    val compactForRemember = width < 52.dp
+    val segmentColorsBase = remember(compactForRemember) {
+        val count = if (compactForRemember) 16 else 20
+        (0 until count).map { i ->
+            val v = (i + 1f) / count
+            when {
+                v <= 0.82f -> ConsolePalette.Cyan.lerp(
+                    Color(0xFF1A7F8C),
+                    v / 0.82f
+                )
+                else -> ConsolePalette.Gold.lerp(
+                    ConsolePalette.Red,
+                    (v - 0.82f) / 0.18f
+                )
+            }
+        }
+    }
 
     val narrow = width < 52.dp
     Column(
@@ -180,14 +205,80 @@ fun AnalogFader(
                     }
                 }
         ) {
+            // --- Toko variabel geometri yang digunakan oleh strip dan fader ---
             val trackTop = topPadPx
             val trackBottom = (size.height - bottomPadPx).coerceAtLeast(trackTop + 1f)
+            val level = meterLevel().coerceIn(0f, 1f)
+            val compact = size.width < 52.dp.toPx()
+
+            // ledLeft: posisi kanan strip (kiri strip adalah ledLeft, lebar strip = stripW)
+            // saat showMeter=false, nilainya tak hingga (strip tidak ada).
+            val ledLeft = if (showMeter) {
+                val stripW = if (compact) 3.dp else 4.dp
+                val ledRight = size.width - 1.5.dp.toPx()
+                ledRight - stripW.toPx()
+            } else {
+                Float.POSITIVE_INFINITY
+            }
+
+            // --- GAMBAR STRI LED (hanya saat showMeter, paling pertama di Canvas) ---
+            if (showMeter) {
+                val stripW = if (compact) 3.dp else 4.dp
+                val ledRight = size.width - 1.5.dp.toPx()
+
+                // Latar strip gelap 0xFF07050C dari trackTop..trackBottom
+                drawRoundRect(
+                    color = Color(0xFF07050C),
+                    topLeft = Offset(ledLeft, trackTop),
+                    size = Size(stripW.toPx(), trackBottom - trackTop),
+                    cornerRadius = RoundedCornerShape(stripW.toPx() * 0.2f)
+                )
+
+                // Segmen strip: 16 bila compact else 20, gap 1.dp minimal, dari BAWAH
+                val segmentCount = if (compact) 16 else 20
+                val totalGap = (segmentCount - 1f) * 1.dp.toPx()
+                val segmentHeight = (trackBottom - trackTop - totalGap) / segmentCount.toFloat()
+                // Gambar segmen dari BAWAH (indeks 0 = bawah)
+                for (i in 0 until segmentCount) {
+                    // Posisi y segmen i (dari bawah): trackBottom minus (i+1)*segmentHeight minus i*gap
+                    val segTop = trackBottom - (i + 1) * segmentHeight - i * 1.dp.toPx()
+                    val activeSegment = level > i / segmentCount.toFloat()
+                    // Ambil warna base yang sudah di-remember, lalu aplikasikan alpha per-frame
+                    val colorBase = segmentColorsBase[i]
+                    val colorWithAlpha = colorBase.copy(alpha = if (activeSegment) 0.9f else 0.12f)
+                    drawRoundRect(
+                        color = colorWithAlpha,
+                        topLeft = Offset(ledLeft, segTop),
+                        size = Size(stripW.toPx(), segmentHeight),
+                        cornerRadius = RoundedCornerShape(stripW.toPx() * 0.2f)
+                    )
+                }
+
+                // Peak tick: holder lokal per fader via remember { 0f }
+                // di draw: bila level >= peak simpan level, selain itu peak *= 0.94f tiap tick gambar
+                if (level >= peak) {
+                    peak = level
+                } else {
+                    peak *= 0.94f
+                }
+                if (peak > 0.01f) {
+                    val peakY = trackBottom - peak * (trackBottom - trackTop)
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.9f),
+                        start = Offset(ledLeft, peakY),
+                        end = Offset(ledRight, peakY),
+                        strokeWidth = 1.5.dp.toPx()
+                    )
+                }
+            }
+
+            // --- Geometri fader (gunakan layout baru yang mengakui showMeter) ---
             val normalized = ((valueDb.coerceIn(minDb, maxDb) - minDb) / range).coerceIn(0f, 1f)
             val knobY = trackBottom - normalized * (trackBottom - trackTop)
             val defaultNorm = ((defaultDb - minDb) / range).coerceIn(0f, 1f)
             val defaultY = trackBottom - defaultNorm * (trackBottom - trackTop)
-            val layout = faderLayout()
-            drawFaderScale(labelPaint, trackTop, trackBottom, minDb, maxDb, showScale, layout)
+            val layout = faderLayout(showMeter)
+            drawFaderScale(labelPaint, trackTop, trackBottom, minDb, maxDb, showScale, layout, ledLeft)
             drawFaderSlotAndKnob(
                 trackTop = trackTop,
                 trackBottom = trackBottom,
@@ -222,12 +313,32 @@ private data class FaderLayout(
     val slotWidth: Float,
     val knobWidth: Float,
     val knobHeight: Float,
-    val compact: Boolean
+    val compact: Boolean,
+    val meterStripLeft: Float = Float.POSITIVE_INFINITY
 )
 
-private fun DrawScope.faderLayout(): FaderLayout {
+private fun DrawScope.faderLayout(showMeter: Boolean = false): FaderLayout {
     val compact = size.width < 52.dp.toPx()
     val labelWidth = (if (compact) 14.dp else 16.dp).toPx().coerceAtMost(size.width * 0.36f)
+    // When showMeter is active, compute strip geometry on the right side.
+    if (showMeter) {
+        val stripW = if (compact) 3.dp else 4.dp
+        val ledRight = size.width - 1.5.dp.toPx()
+        val ledLeft = ledRight - stripW.toPx()
+        val rightInset = size.width - ledLeft
+        val usableForTrack = (size.width - labelWidth - rightInset).coerceAtLeast(8.dp.toPx())
+        val trackCenterX = labelWidth + usableForTrack * 0.52f
+        // Jepit knob width agar tidak menumpuk strip (gap >= 1dp)
+        val knobWidthCap = if (compact) 24.dp else 32.dp
+        val knobWidthUsable = usableForTrack * 0.74f
+        var knobWidth = (if (compact) 24.dp else 32.dp).toPx().coerceAtMost(knobWidthCap.coerceAtMost(max(knobWidthUsable.toPx(), 0f)))
+        // Strip clearance: pastikan trackCenterX + knobWidth/2 <= ledLeft - 1dp
+        val requiredKnobWidth = (2f * (ledLeft - 1.dp.toPx() - trackCenterX)).coerceAtLeast(0f).toPx()
+        knobWidth = min(knobWidth, requiredKnobWidth)
+        val knobHeight = (if (compact) 20.dp else 26.dp).toPx()
+        return FaderLayout(labelWidth, trackCenterX, (if (compact) 8.dp else 12.dp).toPx().coerceAtMost(usableForTrack * 0.35f), knobWidth, knobHeight, compact, ledLeft)
+    }
+    // showMeter = false: lama persis
     val usable = (size.width - labelWidth).coerceAtLeast(8.dp.toPx())
     val slotWidth = (if (compact) 8.dp else 12.dp).toPx().coerceAtMost(usable * 0.35f)
     val trackCenterX = labelWidth + usable * 0.56f
@@ -243,7 +354,8 @@ private fun DrawScope.drawFaderScale(
     minDb: Float,
     maxDb: Float,
     showScale: Boolean,
-    layout: FaderLayout
+    layout: FaderLayout,
+    ledLeft: Float? = null
 ) {
     val range = (maxDb - minDb).takeIf { it > 0f } ?: 1f
     labelPaint.textSize = (if (layout.compact) 6.sp else 7.sp).toPx()
@@ -273,7 +385,13 @@ private fun DrawScope.drawFaderScale(
             )
         }
         val rightTickStart = trackCenterX + layout.slotWidth / 2f + 1.5.dp.toPx()
-        val rightTickEnd = size.width - 1.5.dp.toPx()
+        // Saat showMeter, batasi ujung kanan tick kanan ke ledLeft - 1.5dp
+        // (bila batas itu masih > titik awal tick).
+        val rightTickEnd = if (ledLeft != null && ledLeft > 0f) {
+            min(size.width - 1.5.dp.toPx(), ledLeft - 1.5.dp.toPx())
+        } else {
+            size.width - 1.5.dp.toPx()
+        }
         if (rightTickEnd > rightTickStart) {
             drawLine(
                 color = tickColor.copy(alpha = 0.8f),
