@@ -279,21 +279,38 @@ class DspAudioEngine private constructor() {
                 hadError = true
             }
 
+            val punchy = settings.punchyDynamics.sanitized()
+            val mbcBand0 = if (punchy.enabled) punchy.band0 else settings.mbc.band0
+            val mbcMidHigh = if (punchy.enabled) punchy.midHigh else settings.mbc.midHigh
+            val mbcEnabled = if (punchy.enabled) true else settings.mbc.enabled
+            val limiterActive = if (punchy.enabled) punchy.limiter else settings.limiter
+
             try {
                 val mbc = dp.getMbcByChannelIndex(channel)
                 if (mbc != null && mbc.isInUse) {
-                    mbc.isEnabled = settings.mbc.enabled
+                    mbc.isEnabled = mbcEnabled
                     val bands = mbc.bandCount
                     if (bands > 0) {
                         for (index in 0 until bands) {
                             val band = mbc.getBand(index) ?: continue
                             val freq = mbcFrequency(index, bands)
+                            val bandSettings = if (index == 0) mbcBand0 else mbcMidHigh
                             band.cutoffFrequency = freq
-                            band.attackTime = settings.mbc.attackMs
-                            band.releaseTime = settings.mbc.releaseMs
-                            band.ratio = settings.mbc.ratio
-                            band.threshold = settings.mbc.thresholdDb
-                            band.kneeWidth = settings.mbc.kneeDb
+                            if (bandSettings != null) {
+                                band.attackTime = bandSettings.attackMs
+                                band.releaseTime = bandSettings.releaseMs
+                                band.ratio = bandSettings.ratio
+                                band.threshold = bandSettings.thresholdDb
+                                band.kneeWidth = bandSettings.kneeDb
+                                band.preGain = bandSettings.preGainDb
+                            } else {
+                                band.attackTime = settings.mbc.attackMs
+                                band.releaseTime = settings.mbc.releaseMs
+                                band.ratio = settings.mbc.ratio
+                                band.threshold = settings.mbc.thresholdDb
+                                band.kneeWidth = settings.mbc.kneeDb
+                                band.preGain = settings.mbc.preGainDb
+                            }
                             band.isEnabled = true
                             mbc.setBand(index, band)
                         }
@@ -308,13 +325,13 @@ class DspAudioEngine private constructor() {
                 val limiter = dp.getLimiterByChannelIndex(channel)
                 if (limiter != null && limiter.isInUse) {
                     limiter.isEnabled = true
-                    limiter.attackTime = settings.limiter.attackMs
-                    limiter.releaseTime = settings.limiter.releaseMs
-                    limiter.ratio = if (settings.limiter.enabled) settings.limiter.ratio else 1f
+                    limiter.attackTime = limiterActive.attackMs
+                    limiter.releaseTime = limiterActive.releaseMs
+                    limiter.ratio = if (limiterActive.enabled) limiterActive.ratio else 1f
                     // Saat limiter dimatikan user, naikkan threshold agar tidak menekan sinyal,
                     // tapi postGain tetap dipakai sebagai Master Output nyata.
-                    limiter.threshold = if (settings.limiter.enabled) {
-                        settings.limiter.thresholdDb
+                    limiter.threshold = if (limiterActive.enabled) {
+                        limiterActive.thresholdDb
                     } else {
                         LIMITER_BYPASS_THRESHOLD_DB
                     }

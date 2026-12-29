@@ -159,6 +159,9 @@ object ConfigJson {
         mbc.put("attackMs", safe.mbc.attackMs.toDouble())
         mbc.put("releaseMs", safe.mbc.releaseMs.toDouble())
         mbc.put("kneeDb", safe.mbc.kneeDb.toDouble())
+        mbc.put("preGainDb", safe.mbc.preGainDb.toDouble())
+        safe.mbc.band0?.let { mbc.put("band0", encodeMbcBand(it)) }
+        safe.mbc.midHigh?.let { mbc.put("midHigh", encodeMbcBand(it)) }
         root.put("mbc", mbc)
 
         val limiter = JSONObject()
@@ -168,6 +171,19 @@ object ConfigJson {
         limiter.put("attackMs", safe.limiter.attackMs.toDouble())
         limiter.put("releaseMs", safe.limiter.releaseMs.toDouble())
         root.put("limiter", limiter)
+
+        val punchy = JSONObject()
+        punchy.put("enabled", safe.punchyDynamics.enabled)
+        punchy.put("band0", encodeMbcBand(safe.punchyDynamics.band0))
+        punchy.put("midHigh", encodeMbcBand(safe.punchyDynamics.midHigh))
+        punchy.put("limiter", JSONObject().apply {
+            put("enabled", safe.punchyDynamics.limiter.enabled)
+            put("thresholdDb", safe.punchyDynamics.limiter.thresholdDb.toDouble())
+            put("ratio", safe.punchyDynamics.limiter.ratio.toDouble())
+            put("attackMs", safe.punchyDynamics.limiter.attackMs.toDouble())
+            put("releaseMs", safe.punchyDynamics.limiter.releaseMs.toDouble())
+        })
+        root.put("punchyDynamics", punchy)
 
         val fx = JSONObject()
         fx.put("bassBoost", safe.fx.bassBoost.toDouble())
@@ -202,7 +218,10 @@ object ConfigJson {
                 ratio = mbcObj.optFloat("ratio", defaults.ratio),
                 attackMs = mbcObj.optFloat("attackMs", defaults.attackMs),
                 releaseMs = mbcObj.optFloat("releaseMs", defaults.releaseMs),
-                kneeDb = mbcObj.optFloat("kneeDb", defaults.kneeDb)
+                kneeDb = mbcObj.optFloat("kneeDb", defaults.kneeDb),
+                preGainDb = mbcObj.optFloat("preGainDb", defaults.preGainDb),
+                band0 = mbcObj.optMbcBandOrNull("band0"),
+                midHigh = mbcObj.optMbcBandOrNull("midHigh")
             )
         } else {
             defaults
@@ -220,6 +239,32 @@ object ConfigJson {
             )
         } else {
             limiterDefaults
+        }
+
+        val punchyObj = root.optJSONObject("punchyDynamics")
+        val punchyDefaults = PunchyDynamicsSettings()
+        val punchyLimiterDefaults = punchyDefaults.limiter
+        val punchyDynamics = if (punchyObj != null) {
+            val punchyLimiterObj = punchyObj.optJSONObject("limiter")
+            val punchyLimiter = if (punchyLimiterObj != null) {
+                LimiterSettings(
+                    enabled = punchyLimiterObj.optBoolean("enabled", punchyLimiterDefaults.enabled),
+                    thresholdDb = punchyLimiterObj.optFloat("thresholdDb", punchyLimiterDefaults.thresholdDb),
+                    ratio = punchyLimiterObj.optFloat("ratio", punchyLimiterDefaults.ratio),
+                    attackMs = punchyLimiterObj.optFloat("attackMs", punchyLimiterDefaults.attackMs),
+                    releaseMs = punchyLimiterObj.optFloat("releaseMs", punchyLimiterDefaults.releaseMs)
+                )
+            } else {
+                punchyLimiterDefaults
+            }
+            PunchyDynamicsSettings(
+                enabled = punchyObj.optBoolean("enabled", punchyDefaults.enabled),
+                band0 = punchyObj.optMbcBand("band0", punchyDefaults.band0),
+                midHigh = punchyObj.optMbcBand("midHigh", punchyDefaults.midHigh),
+                limiter = punchyLimiter
+            )
+        } else {
+            punchyDefaults
         }
 
         val fxObj = root.optJSONObject("fx")
@@ -243,9 +288,36 @@ object ConfigJson {
                 mbc = mbc,
                 limiter = limiter,
                 fx = fx,
-                masterVolumeDb = masterVolumeDb
+                masterVolumeDb = masterVolumeDb,
+                punchyDynamics = punchyDynamics
             ).sanitized()
         )
+    }
+
+    private fun encodeMbcBand(band: MbcBandSettings): JSONObject = JSONObject().apply {
+        put("thresholdDb", band.thresholdDb.toDouble())
+        put("ratio", band.ratio.toDouble())
+        put("preGainDb", band.preGainDb.toDouble())
+        put("attackMs", band.attackMs.toDouble())
+        put("releaseMs", band.releaseMs.toDouble())
+        put("kneeDb", band.kneeDb.toDouble())
+    }
+
+    private fun JSONObject.optMbcBand(key: String, fallback: MbcBandSettings): MbcBandSettings {
+        val obj = optJSONObject(key) ?: return fallback
+        return MbcBandSettings(
+            thresholdDb = obj.optFloat("thresholdDb", fallback.thresholdDb),
+            ratio = obj.optFloat("ratio", fallback.ratio),
+            preGainDb = obj.optFloat("preGainDb", fallback.preGainDb),
+            attackMs = obj.optFloat("attackMs", fallback.attackMs),
+            releaseMs = obj.optFloat("releaseMs", fallback.releaseMs),
+            kneeDb = obj.optFloat("kneeDb", fallback.kneeDb)
+        )
+    }
+
+    private fun JSONObject.optMbcBandOrNull(key: String): MbcBandSettings? {
+        if (optJSONObject(key) == null) return null
+        return optMbcBand(key, MbcBandSettings())
     }
 
     private fun JSONObject.optFloat(key: String, fallback: Float): Float {

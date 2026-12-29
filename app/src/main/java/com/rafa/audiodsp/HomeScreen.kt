@@ -145,6 +145,8 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 state = state,
                                 onUpdateMbc = { transform -> viewModel.updateMbc(transform) },
                                 onUpdateLimiter = { transform -> viewModel.updateLimiter(transform) },
+                                onTogglePunchy = { viewModel.togglePunchyDynamics() },
+                                onUpdatePunchy = { transform -> viewModel.updatePunchyDynamics(transform) },
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             )
 

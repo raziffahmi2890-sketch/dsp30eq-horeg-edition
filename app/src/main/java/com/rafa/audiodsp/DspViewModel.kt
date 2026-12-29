@@ -23,6 +23,7 @@ data class UiState(
     val eqBypass: Boolean = false,
     val mbc: MbcSettings = MbcSettings(),
     val limiter: LimiterSettings = LimiterSettings(),
+    val punchyDynamics: PunchyDynamicsSettings = PunchyDynamicsSettings(),
     val fx: FxSettings = FxSettings(),
     val presets: List<EqPreset> = EqPresets.builtIn,
     val selectedPresetId: String = EqPresets.FLAT_ID,
@@ -294,6 +295,23 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         scheduleApply()
     }
 
+    fun updatePunchyDynamics(transform: (PunchyDynamicsSettings) -> PunchyDynamicsSettings) {
+        _uiState.update { it.copy(punchyDynamics = transform(it.punchyDynamics).sanitized()) }
+        scheduleApply()
+    }
+
+    fun togglePunchyDynamics() {
+        val next = !_uiState.value.punchyDynamics.enabled
+        _uiState.update {
+            it.copy(
+                punchyDynamics = it.punchyDynamics.copy(enabled = next).sanitized(),
+                statusMessage = if (next) "Punchy Dynamics aktif" else "Punchy Dynamics nonaktif",
+                statusIsError = false
+            )
+        }
+        scheduleApply(immediate = true)
+    }
+
     // ---------- Rack 3: FX ----------
 
     fun updateFx(transform: (FxSettings) -> FxSettings) {
@@ -414,6 +432,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 eqBypass = settings.eq.bypass,
                 mbc = settings.mbc,
                 limiter = settings.limiter,
+                punchyDynamics = settings.punchyDynamics,
                 fx = settings.fx,
                 presets = all,
                 selectedPresetId = preset.id,
@@ -535,7 +554,8 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         mbc = state.mbc,
         limiter = state.limiter,
         fx = state.fx,
-        masterVolumeDb = state.masterVolumeDb
+        masterVolumeDb = state.masterVolumeDb,
+        punchyDynamics = state.punchyDynamics
     ).sanitized()
 
     private fun scheduleApply(immediate: Boolean = false) {
