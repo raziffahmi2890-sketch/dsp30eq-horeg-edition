@@ -11,14 +11,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,37 +31,41 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
-import kotlin.math.roundToInt
+
+private data class DynamicsKnobSpec(
+    val label: String,
+    val value: Float,
+    val valueRange: ClosedFloatingPointRange<Float>,
+    val step: Float,
+    val accent: Color,
+    val valueText: String,
+    val enabled: Boolean,
+    val onValueChange: (Float) -> Unit,
+    val onReset: () -> Unit
+)
 
 /**
  * Rack Dynamics ala plugin DAW: dua modul berdampingan (Multi-Band Compressor &
- * Master Limiter) dengan kurva transfer langsung dan kontrol parameter padat.
+ * Master Limiter) dengan kurva transfer langsung dan kontrol rotary knob yang halus.
  */
 @Composable
 fun Rack2DynamicsScreen(
@@ -77,7 +79,13 @@ fun Rack2DynamicsScreen(
     val mbc = state.mbc
     val limiter = state.limiter
     val punchy = state.punchyDynamics
+    val mbcDefaults = MbcSettings()
+    val limiterDefaults = LimiterSettings()
+    val punchyBand0Defaults = PunchyDynamicsSettings.defaultBand0()
+    val punchyMidHighDefaults = PunchyDynamicsSettings.defaultMidHigh()
+    val punchyLimiterDefaults = PunchyDynamicsSettings.defaultLimiter()
     val headerAccent = if (punchy.enabled) ConsolePalette.Gold else ConsolePalette.Cyan
+    val masterOutText = String.format(Locale.US, "OUT %+.1f dB", state.masterVolumeDb)
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -148,65 +156,87 @@ fun Rack2DynamicsScreen(
                             punchy.midHigh.ratio
                         )
                     )
-                    ConsoleParamRow(
-                        label = "B0 THR",
-                        value = punchy.band0.thresholdDb,
-                        valueRange = PunchyDynamicsSettings.BAND0_THRESHOLD_RANGE,
-                        step = 0.5f,
-                        accent = ConsolePalette.Gold,
-                        valueText = String.format(Locale.US, "%.1f dB", punchy.band0.thresholdDb),
-                        enabled = true,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(thresholdDb = value)) }
-                        }
-                    )
-                    ConsoleParamRow(
-                        label = "B0 RAT",
-                        value = punchy.band0.ratio,
-                        valueRange = PunchyDynamicsSettings.BAND0_RATIO_RANGE,
-                        step = 0.05f,
-                        accent = ConsolePalette.Gold,
-                        valueText = String.format(Locale.US, "%.2f:1", punchy.band0.ratio),
-                        enabled = true,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(ratio = value)) }
-                        }
-                    )
-                    ConsoleParamRow(
-                        label = "B0 PRE",
-                        value = punchy.band0.preGainDb,
-                        valueRange = PunchyDynamicsSettings.BAND0_PREGAIN_RANGE,
-                        step = 0.1f,
-                        accent = ConsolePalette.Gold,
-                        valueText = String.format(Locale.US, "%+.1f dB", punchy.band0.preGainDb),
-                        enabled = true,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(preGainDb = value)) }
-                        }
-                    )
-                    ConsoleParamRow(
-                        label = "MH THR",
-                        value = punchy.midHigh.thresholdDb,
-                        valueRange = PunchyDynamicsSettings.MID_HIGH_THRESHOLD_RANGE,
-                        step = 0.5f,
-                        accent = ConsolePalette.Cyan,
-                        valueText = String.format(Locale.US, "%.1f dB", punchy.midHigh.thresholdDb),
-                        enabled = true,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(midHigh = s.midHigh.copy(thresholdDb = value)) }
-                        }
-                    )
-                    ConsoleParamRow(
-                        label = "MH RAT",
-                        value = punchy.midHigh.ratio,
-                        valueRange = PunchyDynamicsSettings.MID_HIGH_RATIO_RANGE,
-                        step = 0.05f,
-                        accent = ConsolePalette.Cyan,
-                        valueText = String.format(Locale.US, "%.2f:1", punchy.midHigh.ratio),
-                        enabled = true,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(midHigh = s.midHigh.copy(ratio = value)) }
-                        }
+                    DynamicsKnobGrid(
+                        topRow = listOf(
+                            DynamicsKnobSpec(
+                                label = "B0 THR",
+                                value = punchy.band0.thresholdDb,
+                                valueRange = PunchyDynamicsSettings.BAND0_THRESHOLD_RANGE,
+                                step = 0.5f,
+                                accent = ConsolePalette.Gold,
+                                valueText = String.format(Locale.US, "%.1f dB", punchy.band0.thresholdDb),
+                                enabled = true,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(thresholdDb = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(thresholdDb = punchyBand0Defaults.thresholdDb)) }
+                                }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "B0 RAT",
+                                value = punchy.band0.ratio,
+                                valueRange = PunchyDynamicsSettings.BAND0_RATIO_RANGE,
+                                step = 0.05f,
+                                accent = ConsolePalette.Gold,
+                                valueText = String.format(Locale.US, "%.2f:1", punchy.band0.ratio),
+                                enabled = true,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(ratio = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(ratio = punchyBand0Defaults.ratio)) }
+                                }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "B0 PRE",
+                                value = punchy.band0.preGainDb,
+                                valueRange = PunchyDynamicsSettings.BAND0_PREGAIN_RANGE,
+                                step = 0.1f,
+                                accent = ConsolePalette.Gold,
+                                valueText = String.format(Locale.US, "%+.1f dB", punchy.band0.preGainDb),
+                                enabled = true,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(preGainDb = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(band0 = s.band0.copy(preGainDb = punchyBand0Defaults.preGainDb)) }
+                                }
+                            )
+                        ),
+                        bottomRow = listOf(
+                            DynamicsKnobSpec(
+                                label = "MH THR",
+                                value = punchy.midHigh.thresholdDb,
+                                valueRange = PunchyDynamicsSettings.MID_HIGH_THRESHOLD_RANGE,
+                                step = 0.5f,
+                                accent = ConsolePalette.Cyan,
+                                valueText = String.format(Locale.US, "%.1f dB", punchy.midHigh.thresholdDb),
+                                enabled = true,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(midHigh = s.midHigh.copy(thresholdDb = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(midHigh = s.midHigh.copy(thresholdDb = punchyMidHighDefaults.thresholdDb)) }
+                                }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "MH RAT",
+                                value = punchy.midHigh.ratio,
+                                valueRange = PunchyDynamicsSettings.MID_HIGH_RATIO_RANGE,
+                                step = 0.05f,
+                                accent = ConsolePalette.Cyan,
+                                valueText = String.format(Locale.US, "%.2f:1", punchy.midHigh.ratio),
+                                enabled = true,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(midHigh = s.midHigh.copy(ratio = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(midHigh = s.midHigh.copy(ratio = punchyMidHighDefaults.ratio)) }
+                                }
+                            )
+                        ),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     )
                 }
 
@@ -217,6 +247,8 @@ fun Rack2DynamicsScreen(
                     onToggle = {
                         onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(enabled = !s.limiter.enabled)) }
                     },
+                    badgeText = masterOutText,
+                    badgeAccent = ConsolePalette.Green,
                     modifier = Modifier.weight(1f)
                 ) {
                     TransferCurve(
@@ -227,58 +259,72 @@ fun Rack2DynamicsScreen(
                         enabled = punchy.limiter.enabled,
                         infoText = String.format(Locale.US, "CEIL %.1f dB  •  %.1f:1", punchy.limiter.thresholdDb, punchy.limiter.ratio)
                     )
-                    ConsoleParamRow(
-                        label = "CEILING",
-                        value = punchy.limiter.thresholdDb,
-                        valueRange = PunchyDynamicsSettings.LIMITER_THRESHOLD_RANGE,
-                        step = 0.1f,
-                        accent = ConsolePalette.Pink,
-                        valueText = String.format(Locale.US, "%.1f dB", punchy.limiter.thresholdDb),
-                        enabled = punchy.limiter.enabled,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(thresholdDb = value)) }
-                        }
-                    )
-                    ConsoleParamRow(
-                        label = "RATIO",
-                        value = punchy.limiter.ratio,
-                        valueRange = PunchyDynamicsSettings.LIMITER_RATIO_RANGE,
-                        step = 0.5f,
-                        accent = ConsolePalette.Pink,
-                        valueText = String.format(Locale.US, "%.1f:1", punchy.limiter.ratio),
-                        enabled = punchy.limiter.enabled,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(ratio = value)) }
-                        }
-                    )
-                    ConsoleParamRow(
-                        label = "ATTACK",
-                        value = punchy.limiter.attackMs,
-                        valueRange = PunchyDynamicsSettings.LIMITER_ATTACK_RANGE,
-                        step = 0.2f,
-                        accent = ConsolePalette.Pink,
-                        valueText = String.format(Locale.US, "%.1f ms", punchy.limiter.attackMs),
-                        enabled = punchy.limiter.enabled,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(attackMs = value)) }
-                        }
-                    )
-                    ConsoleParamRow(
-                        label = "RELEASE",
-                        value = punchy.limiter.releaseMs,
-                        valueRange = PunchyDynamicsSettings.LIMITER_RELEASE_RANGE,
-                        step = 2f,
-                        accent = ConsolePalette.Pink,
-                        valueText = String.format(Locale.US, "%.0f ms", punchy.limiter.releaseMs),
-                        enabled = punchy.limiter.enabled,
-                        onValueChange = { value ->
-                            onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(releaseMs = value)) }
-                        }
-                    )
-                    DynamicsReadoutRow(
-                        label = "MASTER OUT",
-                        valueText = String.format(Locale.US, "%+.1f dB", state.masterVolumeDb),
-                        accent = ConsolePalette.Green
+                    DynamicsKnobGrid(
+                        topRow = listOf(
+                            DynamicsKnobSpec(
+                                label = "CEILING",
+                                value = punchy.limiter.thresholdDb,
+                                valueRange = PunchyDynamicsSettings.LIMITER_THRESHOLD_RANGE,
+                                step = 0.1f,
+                                accent = ConsolePalette.Pink,
+                                valueText = String.format(Locale.US, "%.1f dB", punchy.limiter.thresholdDb),
+                                enabled = punchy.limiter.enabled,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(thresholdDb = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(thresholdDb = punchyLimiterDefaults.thresholdDb)) }
+                                }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "RATIO",
+                                value = punchy.limiter.ratio,
+                                valueRange = PunchyDynamicsSettings.LIMITER_RATIO_RANGE,
+                                step = 0.5f,
+                                accent = ConsolePalette.Pink,
+                                valueText = String.format(Locale.US, "%.1f:1", punchy.limiter.ratio),
+                                enabled = punchy.limiter.enabled,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(ratio = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(ratio = punchyLimiterDefaults.ratio)) }
+                                }
+                            )
+                        ),
+                        bottomRow = listOf(
+                            DynamicsKnobSpec(
+                                label = "ATTACK",
+                                value = punchy.limiter.attackMs,
+                                valueRange = PunchyDynamicsSettings.LIMITER_ATTACK_RANGE,
+                                step = 0.2f,
+                                accent = ConsolePalette.Pink,
+                                valueText = String.format(Locale.US, "%.1f ms", punchy.limiter.attackMs),
+                                enabled = punchy.limiter.enabled,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(attackMs = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(attackMs = punchyLimiterDefaults.attackMs)) }
+                                }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "RELEASE",
+                                value = punchy.limiter.releaseMs,
+                                valueRange = PunchyDynamicsSettings.LIMITER_RELEASE_RANGE,
+                                step = 2f,
+                                accent = ConsolePalette.Pink,
+                                valueText = String.format(Locale.US, "%.0f ms", punchy.limiter.releaseMs),
+                                enabled = punchy.limiter.enabled,
+                                onValueChange = { value ->
+                                    onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(releaseMs = value)) }
+                                },
+                                onReset = {
+                                    onUpdatePunchy { s -> s.copy(limiter = s.limiter.copy(releaseMs = punchyLimiterDefaults.releaseMs)) }
+                                }
+                            )
+                        ),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     )
                 }
             }
@@ -304,55 +350,67 @@ fun Rack2DynamicsScreen(
                         enabled = mbc.enabled,
                         infoText = String.format(Locale.US, "THR %.0f dB  •  %.1f:1", mbc.thresholdDb, mbc.ratio)
                     )
-                    ConsoleParamRow(
-                        label = "THRESH",
-                        value = mbc.thresholdDb,
-                        valueRange = -60f..0f,
-                        step = 1f,
-                        accent = ConsolePalette.Cyan,
-                        valueText = String.format(Locale.US, "%.0f dB", mbc.thresholdDb),
-                        enabled = mbc.enabled,
-                        onValueChange = { value -> onUpdateMbc { s -> s.copy(thresholdDb = value) } }
-                    )
-                    ConsoleParamRow(
-                        label = "RATIO",
-                        value = mbc.ratio,
-                        valueRange = 1f..20f,
-                        step = 0.5f,
-                        accent = ConsolePalette.Cyan,
-                        valueText = String.format(Locale.US, "%.1f:1", mbc.ratio),
-                        enabled = mbc.enabled,
-                        onValueChange = { value -> onUpdateMbc { s -> s.copy(ratio = value) } }
-                    )
-                    ConsoleParamRow(
-                        label = "ATTACK",
-                        value = mbc.attackMs,
-                        valueRange = 0.1f..200f,
-                        step = 1f,
-                        accent = ConsolePalette.Cyan,
-                        valueText = String.format(Locale.US, "%.0f ms", mbc.attackMs),
-                        enabled = mbc.enabled,
-                        onValueChange = { value -> onUpdateMbc { s -> s.copy(attackMs = value) } }
-                    )
-                    ConsoleParamRow(
-                        label = "RELEASE",
-                        value = mbc.releaseMs,
-                        valueRange = 5f..2000f,
-                        step = 5f,
-                        accent = ConsolePalette.Cyan,
-                        valueText = String.format(Locale.US, "%.0f ms", mbc.releaseMs),
-                        enabled = mbc.enabled,
-                        onValueChange = { value -> onUpdateMbc { s -> s.copy(releaseMs = value) } }
-                    )
-                    ConsoleParamRow(
-                        label = "KNEE",
-                        value = mbc.kneeDb,
-                        valueRange = 0f..30f,
-                        step = 1f,
-                        accent = ConsolePalette.Cyan,
-                        valueText = String.format(Locale.US, "%.0f dB", mbc.kneeDb),
-                        enabled = mbc.enabled,
-                        onValueChange = { value -> onUpdateMbc { s -> s.copy(kneeDb = value) } }
+                    DynamicsKnobGrid(
+                        topRow = listOf(
+                            DynamicsKnobSpec(
+                                label = "THRESH",
+                                value = mbc.thresholdDb,
+                                valueRange = -60f..0f,
+                                step = 1f,
+                                accent = ConsolePalette.Cyan,
+                                valueText = String.format(Locale.US, "%.0f dB", mbc.thresholdDb),
+                                enabled = mbc.enabled,
+                                onValueChange = { value -> onUpdateMbc { s -> s.copy(thresholdDb = value) } },
+                                onReset = { onUpdateMbc { s -> s.copy(thresholdDb = mbcDefaults.thresholdDb) } }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "RATIO",
+                                value = mbc.ratio,
+                                valueRange = 1f..20f,
+                                step = 0.5f,
+                                accent = ConsolePalette.Cyan,
+                                valueText = String.format(Locale.US, "%.1f:1", mbc.ratio),
+                                enabled = mbc.enabled,
+                                onValueChange = { value -> onUpdateMbc { s -> s.copy(ratio = value) } },
+                                onReset = { onUpdateMbc { s -> s.copy(ratio = mbcDefaults.ratio) } }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "ATTACK",
+                                value = mbc.attackMs,
+                                valueRange = 0.1f..200f,
+                                step = 1f,
+                                accent = ConsolePalette.Cyan,
+                                valueText = String.format(Locale.US, "%.0f ms", mbc.attackMs),
+                                enabled = mbc.enabled,
+                                onValueChange = { value -> onUpdateMbc { s -> s.copy(attackMs = value) } },
+                                onReset = { onUpdateMbc { s -> s.copy(attackMs = mbcDefaults.attackMs) } }
+                            )
+                        ),
+                        bottomRow = listOf(
+                            DynamicsKnobSpec(
+                                label = "RELEASE",
+                                value = mbc.releaseMs,
+                                valueRange = 5f..2000f,
+                                step = 5f,
+                                accent = ConsolePalette.Cyan,
+                                valueText = String.format(Locale.US, "%.0f ms", mbc.releaseMs),
+                                enabled = mbc.enabled,
+                                onValueChange = { value -> onUpdateMbc { s -> s.copy(releaseMs = value) } },
+                                onReset = { onUpdateMbc { s -> s.copy(releaseMs = mbcDefaults.releaseMs) } }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "KNEE",
+                                value = mbc.kneeDb,
+                                valueRange = 0f..30f,
+                                step = 1f,
+                                accent = ConsolePalette.Cyan,
+                                valueText = String.format(Locale.US, "%.0f dB", mbc.kneeDb),
+                                enabled = mbc.enabled,
+                                onValueChange = { value -> onUpdateMbc { s -> s.copy(kneeDb = value) } },
+                                onReset = { onUpdateMbc { s -> s.copy(kneeDb = mbcDefaults.kneeDb) } }
+                            )
+                        ),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     )
                 }
 
@@ -361,6 +419,8 @@ fun Rack2DynamicsScreen(
                     accent = ConsolePalette.Pink,
                     enabled = limiter.enabled,
                     onToggle = { onUpdateLimiter { s -> s.copy(enabled = !s.enabled) } },
+                    badgeText = masterOutText,
+                    badgeAccent = ConsolePalette.Green,
                     modifier = Modifier.weight(1f)
                 ) {
                     TransferCurve(
@@ -371,53 +431,114 @@ fun Rack2DynamicsScreen(
                         enabled = limiter.enabled,
                         infoText = String.format(Locale.US, "CEIL %.1f dB  •  %.1f:1", limiter.thresholdDb, limiter.ratio)
                     )
-                    ConsoleParamRow(
-                        label = "CEILING",
-                        value = limiter.thresholdDb,
-                        valueRange = -20f..0f,
-                        step = 0.5f,
-                        accent = ConsolePalette.Pink,
-                        valueText = String.format(Locale.US, "%.1f dB", limiter.thresholdDb),
-                        enabled = limiter.enabled,
-                        onValueChange = { value -> onUpdateLimiter { s -> s.copy(thresholdDb = value) } }
-                    )
-                    ConsoleParamRow(
-                        label = "RATIO",
-                        value = limiter.ratio,
-                        valueRange = 1f..20f,
-                        step = 0.5f,
-                        accent = ConsolePalette.Pink,
-                        valueText = String.format(Locale.US, "%.1f:1", limiter.ratio),
-                        enabled = limiter.enabled,
-                        onValueChange = { value -> onUpdateLimiter { s -> s.copy(ratio = value) } }
-                    )
-                    ConsoleParamRow(
-                        label = "ATTACK",
-                        value = limiter.attackMs,
-                        valueRange = 0.1f..100f,
-                        step = 0.5f,
-                        accent = ConsolePalette.Pink,
-                        valueText = String.format(Locale.US, "%.1f ms", limiter.attackMs),
-                        enabled = limiter.enabled,
-                        onValueChange = { value -> onUpdateLimiter { s -> s.copy(attackMs = value) } }
-                    )
-                    ConsoleParamRow(
-                        label = "RELEASE",
-                        value = limiter.releaseMs,
-                        valueRange = 5f..1000f,
-                        step = 5f,
-                        accent = ConsolePalette.Pink,
-                        valueText = String.format(Locale.US, "%.0f ms", limiter.releaseMs),
-                        enabled = limiter.enabled,
-                        onValueChange = { value -> onUpdateLimiter { s -> s.copy(releaseMs = value) } }
-                    )
-                    DynamicsReadoutRow(
-                        label = "MASTER OUT",
-                        valueText = String.format(Locale.US, "%+.1f dB", state.masterVolumeDb),
-                        accent = ConsolePalette.Green
+                    DynamicsKnobGrid(
+                        topRow = listOf(
+                            DynamicsKnobSpec(
+                                label = "CEILING",
+                                value = limiter.thresholdDb,
+                                valueRange = -20f..0f,
+                                step = 0.5f,
+                                accent = ConsolePalette.Pink,
+                                valueText = String.format(Locale.US, "%.1f dB", limiter.thresholdDb),
+                                enabled = limiter.enabled,
+                                onValueChange = { value -> onUpdateLimiter { s -> s.copy(thresholdDb = value) } },
+                                onReset = { onUpdateLimiter { s -> s.copy(thresholdDb = limiterDefaults.thresholdDb) } }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "RATIO",
+                                value = limiter.ratio,
+                                valueRange = 1f..20f,
+                                step = 0.5f,
+                                accent = ConsolePalette.Pink,
+                                valueText = String.format(Locale.US, "%.1f:1", limiter.ratio),
+                                enabled = limiter.enabled,
+                                onValueChange = { value -> onUpdateLimiter { s -> s.copy(ratio = value) } },
+                                onReset = { onUpdateLimiter { s -> s.copy(ratio = limiterDefaults.ratio) } }
+                            )
+                        ),
+                        bottomRow = listOf(
+                            DynamicsKnobSpec(
+                                label = "ATTACK",
+                                value = limiter.attackMs,
+                                valueRange = 0.1f..100f,
+                                step = 0.5f,
+                                accent = ConsolePalette.Pink,
+                                valueText = String.format(Locale.US, "%.1f ms", limiter.attackMs),
+                                enabled = limiter.enabled,
+                                onValueChange = { value -> onUpdateLimiter { s -> s.copy(attackMs = value) } },
+                                onReset = { onUpdateLimiter { s -> s.copy(attackMs = limiterDefaults.attackMs) } }
+                            ),
+                            DynamicsKnobSpec(
+                                label = "RELEASE",
+                                value = limiter.releaseMs,
+                                valueRange = 5f..1000f,
+                                step = 5f,
+                                accent = ConsolePalette.Pink,
+                                valueText = String.format(Locale.US, "%.0f ms", limiter.releaseMs),
+                                enabled = limiter.enabled,
+                                onValueChange = { value -> onUpdateLimiter { s -> s.copy(releaseMs = value) } },
+                                onReset = { onUpdateLimiter { s -> s.copy(releaseMs = limiterDefaults.releaseMs) } }
+                            )
+                        ),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DynamicsKnobGrid(
+    topRow: List<DynamicsKnobSpec>,
+    bottomRow: List<DynamicsKnobSpec>,
+    modifier: Modifier = Modifier
+) {
+    val maxCols = maxOf(topRow.size, bottomRow.size).coerceAtLeast(1)
+    BoxWithConstraints(modifier = modifier) {
+        val rowSpacing = 2.dp
+        val rowHeight = ((maxHeight - rowSpacing) / 2f).coerceAtLeast(48.dp)
+        // Sisakan ~24 dp per baris untuk label & nilai di bawah knob.
+        val diameterByHeight = rowHeight - 24.dp
+        val diameterByWidth = (maxWidth / maxCols) - 10.dp
+        val diameter = minOf(diameterByHeight, diameterByWidth).coerceIn(38.dp, 68.dp)
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(rowSpacing, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            DynamicsKnobRow(items = topRow, diameter = diameter, modifier = Modifier.weight(1f).fillMaxWidth())
+            DynamicsKnobRow(items = bottomRow, diameter = diameter, modifier = Modifier.weight(1f).fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun DynamicsKnobRow(
+    items: List<DynamicsKnobSpec>,
+    diameter: Dp,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { spec ->
+            RotaryKnob(
+                label = spec.label,
+                value = spec.value,
+                valueRange = spec.valueRange,
+                step = spec.step,
+                accent = spec.accent,
+                valueText = spec.valueText,
+                enabled = spec.enabled,
+                onValueChange = spec.onValueChange,
+                onReset = spec.onReset,
+                diameter = diameter,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -464,14 +585,24 @@ private fun DynamicsModule(
     enabled: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    badgeText: String? = null,
+    badgeAccent: Color = ConsolePalette.Green,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val accentAlpha = if (enabled) 0.7f else 0.28f
     ConsolePanelCard(
         modifier = modifier.fillMaxHeight(),
         borderColor = accent.copy(alpha = accentAlpha),
-        topColor = if (accent == ConsolePalette.Pink) Color(0xFF20131B) else Color(0xFF0F1C26),
-        bottomColor = if (accent == ConsolePalette.Pink) Color(0xFF10090E) else Color(0xFF080E14),
+        topColor = when (accent) {
+            ConsolePalette.Pink -> Color(0xFF20131B)
+            ConsolePalette.Gold -> Color(0xFF1F1A11)
+            else -> Color(0xFF0F1C26)
+        },
+        bottomColor = when (accent) {
+            ConsolePalette.Pink -> Color(0xFF10090E)
+            ConsolePalette.Gold -> Color(0xFF100D08)
+            else -> Color(0xFF080E14)
+        },
         contentPadding = 6.dp,
         verticalSpacing = 3.dp
     ) {
@@ -490,6 +621,9 @@ private fun DynamicsModule(
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
+            if (badgeText != null) {
+                ConsoleStatusChip(badgeText, ok = true, accent = badgeAccent)
+            }
             ConsoleToggleChip(enabled = enabled, accent = accent, onClick = onToggle)
         }
         content()
@@ -604,7 +738,7 @@ private fun TransferCurve(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(5.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF0A0B14), Color(0xFF05060B))))
             .border(1.dp, Color(0xFF252C3C), RoundedCornerShape(5.dp))
@@ -704,134 +838,5 @@ private fun TransferCurve(
                 center = Offset(thrX, yFor(thresholdDb))
             )
         }
-    }
-}
-
-/** Baris parameter padat ala plugin DAW: label | track | nilai. */
-@Composable
-internal fun ConsoleParamRow(
-    label: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    step: Float,
-    accent: Color,
-    valueText: String,
-    enabled: Boolean,
-    onValueChange: (Float) -> Unit
-) {
-    val currentOnValueChange by rememberUpdatedState(onValueChange)
-    var dragging by remember { mutableStateOf(false) }
-    val rowColor = if (enabled) ConsolePalette.TextMuted else ConsolePalette.TextDim
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            label,
-            color = rowColor,
-            fontSize = 6.5.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            modifier = Modifier.width(48.dp)
-        )
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .pointerInput(enabled, valueRange.start, valueRange.endInclusive, step) {
-                    if (!enabled) return@pointerInput
-                    val pointerScope = this
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        fun update(position: Offset) {
-                            val width = pointerScope.size.width.toFloat().coerceAtLeast(1f)
-                            val fraction = (position.x / width).coerceIn(0f, 1f)
-                            val raw = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
-                            val snapped = if (step > 0f) (raw / step).roundToInt() * step else raw
-                            currentOnValueChange(snapped.coerceIn(valueRange.start, valueRange.endInclusive))
-                        }
-                        dragging = true
-                        update(down.position)
-                        down.consume()
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            update(change.position)
-                            change.consume()
-                        }
-                        dragging = false
-                    }
-                }
-        ) {
-            val w = size.width
-            val cy = size.height / 2f
-            val fraction = if (valueRange.endInclusive > valueRange.start) {
-                ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
-            } else 0f
-            val trackH = 6.dp.toPx()
-            drawRoundRect(
-                color = Color(0xFF090710),
-                topLeft = Offset(0f, cy - trackH / 2f),
-                size = Size(w, trackH),
-                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
-            )
-            drawRoundRect(
-                color = accent.copy(alpha = if (enabled) 0.85f else 0.2f),
-                topLeft = Offset(0f, cy - trackH / 2f),
-                size = Size(w * fraction, trackH),
-                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
-            )
-            val thumbX = (w * fraction).coerceIn(5.dp.toPx(), (w - 5.dp.toPx()).coerceAtLeast(5.dp.toPx()))
-            if (dragging) {
-                drawCircle(accent.copy(alpha = 0.25f), radius = 9.dp.toPx(), center = Offset(thumbX, cy))
-            }
-            drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFFF0ECFA), Color(0xFFA89CC6), Color(0xFF51446F))),
-                topLeft = Offset(thumbX - 4.dp.toPx(), cy - 8.dp.toPx()),
-                size = Size(8.dp.toPx(), 16.dp.toPx()),
-                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-            )
-            drawLine(
-                color = accent,
-                start = Offset(thumbX - 2.dp.toPx(), cy),
-                end = Offset(thumbX + 2.dp.toPx(), cy),
-                strokeWidth = 1.4.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        }
-        Text(
-            valueText,
-            color = if (enabled) accent else ConsolePalette.TextDim,
-            fontSize = 6.5.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(48.dp)
-        )
-    }
-}
-
-@Composable
-private fun DynamicsReadoutRow(label: String, valueText: String, accent: Color) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(22.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF0B1316))
-            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, color = ConsolePalette.TextDim, fontSize = 6.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(valueText, color = accent, fontSize = 7.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
