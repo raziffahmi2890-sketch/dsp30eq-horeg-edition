@@ -221,12 +221,13 @@ fun AnalogFader(
             if (showMeter) {
                 val stripW = if (compact) 3.dp else 4.dp
                 val ledRight = size.width - 1.5.dp.toPx()
+                val stripLeft: Float = ledRight - stripW.toPx()
                 val level = meterLevel().coerceIn(0f, 1f)
 
                 // Latar strip gelap 0xFF07050C dari trackTop..trackBottom
                 drawRoundRect(
                     color = Color(0xFF07050C),
-                    topLeft = Offset(ledLeft, trackTop),
+                    topLeft = Offset(stripLeft, trackTop),
                     size = Size(stripW.toPx(), trackBottom - trackTop),
                     cornerRadius = CornerRadius(stripW.toPx() * 0.2f, stripW.toPx() * 0.2f)
                 )
@@ -245,7 +246,7 @@ fun AnalogFader(
                     val colorWithAlpha = colorBase.copy(alpha = if (activeSegment) 0.9f else 0.12f)
                     drawRoundRect(
                         color = colorWithAlpha,
-                        topLeft = Offset(ledLeft, segTop),
+                        topLeft = Offset(stripLeft, segTop),
                         size = Size(stripW.toPx(), segmentHeight),
                         cornerRadius = CornerRadius(stripW.toPx() * 0.2f, stripW.toPx() * 0.2f)
                     )
@@ -262,7 +263,7 @@ fun AnalogFader(
                     val peakY = trackBottom - peakHolder[0] * (trackBottom - trackTop)
                     drawLine(
                         color = Color.White.copy(alpha = 0.9f),
-                        start = Offset(ledLeft, peakY),
+                        start = Offset(stripLeft, peakY),
                         end = Offset(ledRight, peakY),
                         strokeWidth = 1.5.dp.toPx()
                     )
