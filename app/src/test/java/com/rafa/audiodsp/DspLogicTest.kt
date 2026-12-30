@@ -88,6 +88,14 @@ class DspLogicTest {
     }
 
     @Test
+    fun spatialLfoPan_berputar_penuh_L_ke_R() {
+        assertEquals(0f, spatialLfoPan(0f, 0.2f), 0.001f)
+        assertEquals(100f, spatialLfoPan(1.25f, 0.2f), 0.001f) // kuarter periode => kanan penuh
+        assertEquals(0f, spatialLfoPan(2.5f, 0.2f), 0.001f)    // setengah periode => tengah
+        assertEquals(-100f, spatialLfoPan(3.75f, 0.2f), 0.001f) // tiga perempat => kiri penuh
+    }
+
+    @Test
     fun roundDb_snap_setengah_dan_mengapit() {
         assertEquals(0.5f, roundDb(0.4f), 0.0001f)
         assertEquals(-1f, roundDb(-1.2f), 0.0001f)

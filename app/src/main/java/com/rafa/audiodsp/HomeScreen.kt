@@ -205,6 +205,10 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 state = state,
                                 onUpdateFx = { transform -> viewModel.updateFx(transform) },
                                 onBypassToggle = { viewModel.setFxBypass(!state.fx.bypass) },
+                                spatial8dEnabled = state.spatial8dEnabled,
+                                spatial8dSpeedHz = state.spatial8dSpeedHz,
+                                onToggleSpatial8d = { viewModel.setSpatial8dEnabled(!state.spatial8dEnabled) },
+                                onSpatial8dSpeedChange = { viewModel.setSpatial8dSpeed(it) },
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             )
 

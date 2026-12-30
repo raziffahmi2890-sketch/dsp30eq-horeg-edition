@@ -327,6 +327,11 @@ data class SpectrumState(
 private fun Float.sanitizeIn(range: ClosedFloatingPointRange<Float>, fallback: Float): Float =
     (takeIf { it.isFinite() } ?: fallback).coerceIn(range.start, range.endInclusive)
 
+/** Posisi pan L/R (-100..+100) dari LFO rotasi 8D pada waktu tertentu. */
+internal fun spatialLfoPan(elapsedSec: Float, speedHz: Float): Float =
+    (kotlin.math.sin(elapsedSec * speedHz * 2f * kotlin.math.PI.toFloat()) * 100f)
+        .coerceIn(-100f, 100f)
+
 /** Rounding helper untuk nilai dB UI. */
 internal fun roundDb(value: Float, step: Float = 0.5f): Float =
     ((value / step).roundToInt() * step).coerceIn(EQ_MIN_DB, EQ_MAX_DB)

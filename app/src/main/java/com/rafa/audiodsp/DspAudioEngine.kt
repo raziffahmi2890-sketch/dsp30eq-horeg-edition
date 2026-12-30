@@ -177,6 +177,21 @@ class DspAudioEngine private constructor() {
         apply(currentSettings.copy(eq = currentSettings.eq.copy(gains = gains)))
     }
 
+    /** Modulasi cepat input gain L/R untuk efek rotasi 8D tanpa menulis ulang seluruh band. */
+    @Synchronized
+    fun setSpatialPan(pan: Float) {
+        val dp = dynamicsProcessing ?: return
+        val s = currentSettings
+        val balance = pan.coerceIn(-100f, 100f) / 100f
+        val leftTrim = if (balance > 0f) -SPATIAL_MAX_DB * balance else 0f
+        val rightTrim = if (balance < 0f) SPATIAL_MAX_DB * balance else 0f
+        val preampBase = if (s.eq.bypass) 0f else s.eq.preampDb
+        val leftInput = (preampBase + leftTrim).coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
+        val rightInput = (preampBase + rightTrim).coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
+        runCatching { dp.setInputGainbyChannel(0, leftInput) }
+        runCatching { dp.setInputGainbyChannel(1, rightInput) }
+    }
+
     /** Snapshot pengaturan aktif untuk sinkronisasi UI setelah perubahan dari notifikasi. */
     @Synchronized
     fun settingsSnapshot(): DspSettings = currentSettings
@@ -449,6 +464,7 @@ class DspAudioEngine private constructor() {
     companion object {
         private const val CHANNEL_COUNT = 2
         private const val BALANCE_MAX_DB = 6f
+        private const val SPATIAL_MAX_DB = 10f
         private const val LIMITER_BYPASS_THRESHOLD_DB = 0f
 
         @Volatile

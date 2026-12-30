@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -49,7 +50,9 @@ data class UiState(
     val abSlotB: DspSnapshot? = null,
     val abActive: Char? = null,
     val abMorph: Boolean = true,
-    val batterySaverEnabled: Boolean = false
+    val batterySaverEnabled: Boolean = false,
+    val spatial8dEnabled: Boolean = false,
+    val spatial8dSpeedHz: Float = 0.18f
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
@@ -66,6 +69,8 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     private var applyJob: Job? = null
     private var morphJob: Job? = null
+    private var spatialJob: Job? = null
+    private var virtualizerBefore8d: Float? = null
     private var lastSpectrumVisibility = Triple(false, false, true)
 
     init {
@@ -282,6 +287,38 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBatterySaverEnabled(enabled: Boolean) {
         _uiState.update { it.copy(batterySaverEnabled = enabled) }
+    }
+
+    // ---------- 8D Spatial ----------
+
+    fun setSpatial8dSpeed(speedHz: Float) {
+        _uiState.update { it.copy(spatial8dSpeedHz = speedHz.coerceIn(0.05f, 0.5f)) }
+    }
+
+    fun setSpatial8dEnabled(enabled: Boolean) {
+        val alreadyOn = _uiState.value.spatial8dEnabled
+        if (alreadyOn == enabled) return
+        spatialJob?.cancel()
+        spatialJob = null
+        _uiState.update { it.copy(spatial8dEnabled = enabled) }
+        if (enabled) {
+            virtualizerBefore8d = _uiState.value.fx.virtualizer
+            if (_uiState.value.fx.virtualizer < 300f) {
+                updateFx { it.copy(virtualizer = 300f) }
+            }
+            spatialJob = viewModelScope.launch {
+                val start = System.currentTimeMillis()
+                while (isActive) {
+                    val elapsedSec = (System.currentTimeMillis() - start) / 1000f
+                    engine.setSpatialPan(spatialLfoPan(elapsedSec, _uiState.value.spatial8dSpeedHz))
+                    delay(33L)
+                }
+            }
+        } else {
+            virtualizerBefore8d?.let { prev -> updateFx { it.copy(virtualizer = prev) } }
+            virtualizerBefore8d = null
+            engine.apply(collectSettings(_uiState.value))
+        }
     }
 
     // ---------- A/B Compare & Morph ----------
@@ -719,6 +756,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         applyJob?.cancel()
         morphJob?.cancel()
+        spatialJob?.cancel()
         deviceManager.stopListening()
         analyzer.stop()
         super.onCleared()
