@@ -91,7 +91,6 @@ fun AnalogFader(
     val active = touched || abs(valueDb - defaultDb) > 0.05f
     val range = (maxDb - minDb).takeIf { it > 0f } ?: 1f
     val peakHolder = remember { FloatArray(1) }
-    peakHolder[0] = 0f
 
     // Warna segmen strip dihitung sekali via remember (konstan per ukuran),
     // bukan di dalam draw per frame. Gunakan width parameter sebagai dependency.

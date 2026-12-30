@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,11 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
@@ -70,11 +74,31 @@ fun DspHomeScreen(viewModel: DspViewModel) {
         }
     }
 
-    LaunchedEffect(state.selectedRack, hasRecordAudioPermission, state.showEqSpectrumMeter) {
+    var foreground by remember { mutableStateOf(true) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    foreground = true
+                    hasRecordAudioPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                }
+                Lifecycle.Event.ON_STOP -> foreground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(state.selectedRack, hasRecordAudioPermission, state.showEqSpectrumMeter, foreground) {
         viewModel.syncSpectrumLifecycle(
             eqVisible = state.selectedRack == RackId.EQ,
             analyzerVisible = state.selectedRack == RackId.ANALYZER,
-            foreground = true
+            foreground = foreground
         )
     }
 
@@ -158,7 +182,7 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 onCurveModeChange = { viewModel.setCurveMode(it) },
                                 showSpectrumMeter = state.showEqSpectrumMeter,
                                 hasRecordAudioPermission = hasRecordAudioPermission,
-                                spectrumState = viewModel.getSpectrumAnalyzer().state,
+                                spectrumState = viewModel.spectrumState,
                                 onShowSpectrumMeterChange = { viewModel.setShowEqSpectrumMeter(it) },
                                 onRequestRecordAudio = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                                 compact = compact,

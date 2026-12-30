@@ -55,8 +55,10 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState
+    val spectrumState: StateFlow<SpectrumState> = analyzer.state
 
     private var applyJob: Job? = null
+    private var lastSpectrumVisibility = Triple(false, false, true)
 
     init {
         val userPresets = repository.loadUserPresets()
@@ -166,6 +168,11 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         val current = licenseManager.refresh()
         if (previous.dspAllowed && !current.dspAllowed) {
             engine.setEnabled(false)
+            syncSpectrumLifecycle(
+                eqVisible = lastSpectrumVisibility.first,
+                analyzerVisible = lastSpectrumVisibility.second,
+                foreground = lastSpectrumVisibility.third
+            )
             _uiState.update {
                 it.copy(
                     license = current,
@@ -180,8 +187,6 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun getSpectrumAnalyzer(): SpectrumAnalyzer = analyzer
-    
     // ---------- Master & transport ----------
 
     fun setMasterEnabled(enabled: Boolean) {
@@ -231,6 +236,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncSpectrumLifecycle(eqVisible: Boolean, analyzerVisible: Boolean, foreground: Boolean = true) {
+        lastSpectrumVisibility = Triple(eqVisible, analyzerVisible, foreground)
         val permissionGranted = hasRecordAudioPermission()
         val shouldRun = foreground && permissionGranted && licenseManager.refresh().dspAllowed &&
                 (analyzerVisible || (eqVisible && _uiState.value.showEqSpectrumMeter))

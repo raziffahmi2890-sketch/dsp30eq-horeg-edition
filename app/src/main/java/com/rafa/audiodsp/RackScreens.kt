@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
@@ -146,7 +148,8 @@ fun Rack1EqScreen(
             }
             if (state.curveMode == CurveMode.ANALOG_FADER) {
                 val scrollState = rememberScrollState()
-                val spectrumData by spectrumState!!.collectAsStateWithLifecycle(initialValue = SpectrumState())
+                val fallbackSpectrumFlow = remember { MutableStateFlow(SpectrumState()) }
+                val spectrumData by (spectrumState ?: fallbackSpectrumFlow).collectAsStateWithLifecycle()
                 val meterEnabled = showSpectrumMeter && hasRecordAudioPermission
                 BoxWithConstraints(
                     modifier = Modifier
@@ -184,7 +187,8 @@ fun Rack1EqScreen(
                                 width = faderWidth,
                                 showMeter = meterEnabled,
                                 meterLevel = {
-                                    if (meterEnabled) spectrumData.bands.getOrElse(index) { 0f } else 0f
+                                    val raw = if (meterEnabled) spectrumData.bands.getOrElse(index) { 0f } else 0f
+                                    if (state.eqBypass) raw * 0.35f else raw
                                 }
                             )
                         }

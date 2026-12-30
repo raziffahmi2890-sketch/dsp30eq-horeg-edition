@@ -60,10 +60,29 @@ import kotlin.math.max
 @Composable
 fun Rack5AnalyzerScreen(
     state: UiState,
-    @Suppress("UNUSED_PARAMETER") viewModel: DspViewModel,
+    viewModel: DspViewModel,
     @Suppress("UNUSED_PARAMETER") compact: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPermission = granted
+        if (granted) {
+            viewModel.syncSpectrumLifecycle(eqVisible = false, analyzerVisible = true, foreground = true)
+        } else {
+            viewModel.reportStatus("Izin RECORD_AUDIO ditolak; spectrum analyzer tidak aktif", isError = true)
+        }
+    }
     val spectrum = state.spectrum
 
     Column(
@@ -93,7 +112,16 @@ fun Rack5AnalyzerScreen(
                     maxLines = 1
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                ConsoleStatusChip(if (spectrum.isActive) "LIVE" else "IDLE", spectrum.isActive, ConsolePalette.Green)
+                if (!hasPermission) {
+                    ConsoleActionButton(
+                        text = "IZINKAN MIC",
+                        accent = ConsolePalette.Gold,
+                        onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                        modifier = Modifier.height(22.dp)
+                    )
+                } else {
+                    ConsoleStatusChip(if (spectrum.isActive) "LIVE" else "IDLE", spectrum.isActive, ConsolePalette.Green)
+                }
                 ConsoleStatusChip("${state.output.sampleRate} Hz", true, ConsolePalette.Gold)
             }
         }
