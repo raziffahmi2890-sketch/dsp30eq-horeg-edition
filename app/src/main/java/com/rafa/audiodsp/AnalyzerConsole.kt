@@ -290,17 +290,18 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
         }
     }
     // Menggunakan 180 bar (densitas tinggi ala DAW) dengan interpolasi mulus dari 30 band asli.
-    // Semua bar dikelompokkan ke 16 bucket warna dan digambar sebagai Path agar
-    // jumlah perintah gambar per frame tetap rendah (~17), bukan ~360.
+    // 16 bucket warna dialokasikan tidak merata: 10 untuk teal->cyan (0..0.82)
+    // dan 6 untuk emas->merah (0.82..1.0) agar gradasi puncak 2x lebih halus
+    // tanpa menambah jumlah perintah drawPath per frame.
     val renderBarCount = 180
-    val colorBucketCount = 16
+    val colorBucketCount = LOW_COLOR_BUCKETS + HIGH_COLOR_BUCKETS
     val peakHeights = remember { FloatArray(renderBarCount) }
     val barPaths = remember { Array(colorBucketCount) { Path() } }
     val peakPath = remember { Path() }
     val bucketPaints = remember {
         Array(colorBucketCount) { i ->
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = spectrumMagnitudeColor((i + 0.5f) / colorBucketCount).toArgb()
+                color = spectrumMagnitudeColor(bucketMagnitude(i)).toArgb()
             }
         }
     }
@@ -348,7 +349,7 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
                 val peakTop = plotBottom - peakHeights[index]
 
                 val left = index * (barWidth + gap)
-                val bucket = (magnitude * colorBucketCount).toInt().coerceIn(0, colorBucketCount - 1)
+                val bucket = magnitudeBucket(magnitude)
                 if (barHeight > 0f) {
                     barPaths[bucket].addRect(left, plotBottom - barHeight, left + barWidth, plotBottom, Path.Direction.CW)
                 }
@@ -388,11 +389,30 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
     }
 }
 
-private fun spectrumMagnitudeColor(v: Float): Color =
-    if (v > 0.82f) {
-        lerp(ConsolePalette.Gold, ConsolePalette.Red, (v - 0.82f) / 0.18f)
+private const val LOW_COLOR_BUCKETS = 10
+private const val HIGH_COLOR_BUCKETS = 6
+private const val SPECTRUM_WARM_THRESHOLD = 0.82f
+
+private fun magnitudeBucket(v: Float): Int =
+    if (v <= SPECTRUM_WARM_THRESHOLD) {
+        ((v / SPECTRUM_WARM_THRESHOLD) * LOW_COLOR_BUCKETS).toInt().coerceIn(0, LOW_COLOR_BUCKETS - 1)
     } else {
-        lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, v / 0.82f)
+        LOW_COLOR_BUCKETS + (((v - SPECTRUM_WARM_THRESHOLD) / (1f - SPECTRUM_WARM_THRESHOLD)) * HIGH_COLOR_BUCKETS)
+            .toInt().coerceIn(0, HIGH_COLOR_BUCKETS - 1)
+    }
+
+private fun bucketMagnitude(index: Int): Float =
+    if (index < LOW_COLOR_BUCKETS) {
+        (index + 0.5f) / LOW_COLOR_BUCKETS * SPECTRUM_WARM_THRESHOLD
+    } else {
+        SPECTRUM_WARM_THRESHOLD + (index - LOW_COLOR_BUCKETS + 0.5f) / HIGH_COLOR_BUCKETS * (1f - SPECTRUM_WARM_THRESHOLD)
+    }
+
+private fun spectrumMagnitudeColor(v: Float): Color =
+    if (v > SPECTRUM_WARM_THRESHOLD) {
+        lerp(ConsolePalette.Gold, ConsolePalette.Red, (v - SPECTRUM_WARM_THRESHOLD) / (1f - SPECTRUM_WARM_THRESHOLD))
+    } else {
+        lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, v / SPECTRUM_WARM_THRESHOLD)
     }
 
 @Composable
