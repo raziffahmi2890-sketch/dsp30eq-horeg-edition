@@ -74,6 +74,7 @@ fun Rack2DynamicsScreen(
     onUpdateLimiter: ((LimiterSettings) -> LimiterSettings) -> Unit,
     onTogglePunchy: () -> Unit,
     onUpdatePunchy: ((PunchyDynamicsSettings) -> PunchyDynamicsSettings) -> Unit,
+    onToggleClipGuard: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val mbc = state.mbc
@@ -115,6 +116,12 @@ fun Rack2DynamicsScreen(
                     modifier = Modifier.weight(1f)
                 )
                 PunchyModeChip(enabled = punchy.enabled, onClick = onTogglePunchy)
+                TogglePill(
+                    text = if (state.clipGuardEnabled) "CLIP GUARD" else "CLIP OFF",
+                    active = state.clipGuardEnabled,
+                    accent = ConsolePalette.Green,
+                    onClick = onToggleClipGuard
+                )
                 ConsoleStatusChip("MBC ${if (state.output.mbcAvailable) "HW" else "N/A"}", state.output.mbcAvailable, ConsolePalette.Cyan)
                 ConsoleStatusChip("LIM ${if (state.output.limiterAvailable) "HW" else "N/A"}", state.output.limiterAvailable, ConsolePalette.Pink)
                 Text(

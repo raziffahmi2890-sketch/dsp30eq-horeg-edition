@@ -42,7 +42,9 @@ data class UiState(
     val engineError: String? = null,
     val license: LicenseState = LicenseState(),
     val licenseError: String? = null,
-    val showEqSpectrumMeter: Boolean = true
+    val showEqSpectrumMeter: Boolean = true,
+    val clipGuardEnabled: Boolean = true,
+    val clipGuardTrims: Int = 0
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
@@ -115,6 +117,28 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
         if (deviceManager.autoSwitchEnabled && deviceManager.hasProfile(activeType)) {
             loadProfileForDevice(activeType, announce = false)
+        }
+
+        viewModelScope.launch {
+            var lastTrimAt = 0L
+            analyzer.state.collect { spec ->
+                if (!_uiState.value.clipGuardEnabled || spec.instantPeak < 0.98f) return@collect
+                val now = System.currentTimeMillis()
+                if (now - lastTrimAt < 1_500L) return@collect
+                val current = _uiState.value.masterVolumeDb
+                val trimmed = (current - 0.5f).coerceAtLeast(MASTER_MIN_DB)
+                if (trimmed >= current) return@collect
+                lastTrimAt = now
+                _uiState.update {
+                    it.copy(
+                        masterVolumeDb = trimmed,
+                        clipGuardTrims = it.clipGuardTrims + 1,
+                        statusMessage = "Clip Guard: master diturunkan ke ${String.format(java.util.Locale.US, "%+.1f", trimmed)} dB",
+                        statusIsError = false
+                    )
+                }
+                scheduleApply()
+            }
         }
 
         deviceManager.startListening { onAudioDeviceChanged() }
@@ -227,6 +251,10 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setShowEqSpectrumMeter(show: Boolean) {
         _uiState.update { it.copy(showEqSpectrumMeter = show) }
+    }
+
+    fun setClipGuardEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(clipGuardEnabled = enabled) }
     }
 
     fun syncSpectrumLifecycle(eqVisible: Boolean, analyzerVisible: Boolean, foreground: Boolean = true) {

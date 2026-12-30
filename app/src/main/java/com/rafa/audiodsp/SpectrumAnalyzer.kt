@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
@@ -59,14 +60,18 @@ class SpectrumAnalyzer {
                 ) {
                     if (waveform == null || waveform.isEmpty()) return
                     var sum = 0.0
+                    var samplePeak = 0f
                     for (sample in waveform) {
-                        val normalized = (((sample.toInt() and 0xFF) - 128) / 128f).toDouble()
-                        sum += normalized * normalized
+                        val normalized = (((sample.toInt() and 0xFF) - 128) / 128f).toFloat()
+                        sum += normalized.toDouble() * normalized.toDouble()
+                        val absSample = abs(normalized)
+                        if (absSample > samplePeak) samplePeak = absSample
                     }
                     val rms = sqrt(sum / waveform.size).toFloat().coerceIn(0f, 1f)
+                    val peakSample = samplePeak.coerceIn(0f, 1f)
                     _state.update { current ->
                         val newPeak = max(rms, current.peak * 0.94f)
-                        current.copy(level = rms, peak = newPeak)
+                        current.copy(level = rms, peak = newPeak, instantPeak = peakSample)
                     }
                 }
 

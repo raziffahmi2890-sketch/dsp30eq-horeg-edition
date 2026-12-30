@@ -287,6 +287,7 @@ data class SpectrumState(
     val bands: List<Float> = List(Frequencies.BAND_COUNT) { 0f },
     val level: Float = 0f,
     val peak: Float = 0f,
+    val instantPeak: Float = 0f,
     val isActive: Boolean = false,
     val permissionRequired: Boolean = false,
     val error: String? = null
