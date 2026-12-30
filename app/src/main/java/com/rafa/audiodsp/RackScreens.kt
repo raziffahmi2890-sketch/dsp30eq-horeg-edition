@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 @Composable
@@ -40,6 +43,11 @@ fun Rack1EqScreen(
     onResetFlat: () -> Unit,
     onBypassToggle: () -> Unit,
     onCurveModeChange: (CurveMode) -> Unit,
+    showSpectrumMeter: Boolean = false,
+    hasRecordAudioPermission: Boolean = false,
+    spectrumState: StateFlow<SpectrumState>? = null,
+    onShowSpectrumMeterChange: (Boolean) -> Unit = {},
+    onRequestRecordAudio: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") compact: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -92,6 +100,15 @@ fun Rack1EqScreen(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 TogglePill(text = if (state.eqBypass) "BYPASS" else "EQ ON", active = !state.eqBypass, accent = ConsolePalette.Cyan, onClick = onBypassToggle, showDot = true)
+                TogglePill(
+                    text = "RESPON VISUAL",
+                    active = showSpectrumMeter,
+                    accent = if (hasRecordAudioPermission) ConsolePalette.Cyan else ConsolePalette.TextDim,
+                    onClick = { onShowSpectrumMeterChange(!showSpectrumMeter) }
+                )
+                if (!hasRecordAudioPermission) {
+                    ConsoleActionButton(text = "IZINKAN MIC", accent = ConsolePalette.Pink, onClick = onRequestRecordAudio, modifier = Modifier.height(22.dp))
+                }
                 ConsoleActionButton(text = "FLAT", accent = ConsolePalette.Pink, onClick = onResetFlat, modifier = Modifier.height(22.dp))
                 CurveMode.entries.forEach { mode ->
                     TogglePill(text = if (mode == CurveMode.ANALOG_FADER) "FADER" else "DRAW", active = state.curveMode == mode, accent = ConsolePalette.Gold, onClick = { onCurveModeChange(mode) })
@@ -129,22 +146,23 @@ fun Rack1EqScreen(
             }
             if (state.curveMode == CurveMode.ANALOG_FADER) {
                 val scrollState = rememberScrollState()
+                val spectrumData by spectrumState!!.collectAsStateWithLifecycle(initialValue = SpectrumState())
+                val meterEnabled = showSpectrumMeter && hasRecordAudioPermission
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    // Fader ramping & konsisten di semua ukuran layar (~48 dp/band):
-                    // makin banyak band terlihat sekaligus untuk penyesuaian presisi,
-                    // tanpa fader melebar berlebihan di tablet.
                     val gap = 2.dp
                     val padding = 12.dp
-                    val idealWidth = 48.dp
+                    val idealWidth = if (meterEnabled) 54.dp else 48.dp
+                    val minWidth = if (meterEnabled) 48.dp else 42.dp
+                    val maxWidthVal = if (meterEnabled) 68.dp else 64.dp
                     val targetVisible = ((maxWidth - padding + gap) / (idealWidth + gap))
                         .toInt()
                         .coerceIn(6, Frequencies.BAND_COUNT)
                     val faderWidth = ((maxWidth - padding - gap * (targetVisible - 1)) / targetVisible.toFloat())
-                        .coerceIn(42.dp, 64.dp)
+                        .coerceIn(minWidth, maxWidthVal)
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -163,7 +181,11 @@ fun Rack1EqScreen(
                                 onValueChange = { onBandChange(index, it) },
                                 onReset = { onBandReset(index) },
                                 modifier = Modifier.fillMaxHeight(),
-                                width = faderWidth
+                                width = faderWidth,
+                                showMeter = meterEnabled,
+                                meterLevel = {
+                                    if (meterEnabled) spectrumData.bands.getOrElse(index) { 0f } else 0f
+                                }
                             )
                         }
                     }

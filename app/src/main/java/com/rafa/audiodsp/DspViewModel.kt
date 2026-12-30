@@ -1,6 +1,9 @@
 package com.rafa.audiodsp
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -38,7 +41,8 @@ data class UiState(
     val engineInitialized: Boolean = false,
     val engineError: String? = null,
     val license: LicenseState = LicenseState(),
-    val licenseError: String? = null
+    val licenseError: String? = null,
+    val showEqSpectrumMeter: Boolean = true
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
@@ -162,7 +166,6 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         val current = licenseManager.refresh()
         if (previous.dspAllowed && !current.dspAllowed) {
             engine.setEnabled(false)
-            analyzer.stop()
             _uiState.update {
                 it.copy(
                     license = current,
@@ -177,6 +180,8 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun getSpectrumAnalyzer(): SpectrumAnalyzer = analyzer
+    
     // ---------- Master & transport ----------
 
     fun setMasterEnabled(enabled: Boolean) {
@@ -209,13 +214,31 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectRack(rack: RackId) {
         _uiState.update { it.copy(selectedRack = rack) }
-        if (rack == RackId.ANALYZER) {
-            startSpectrum()
-        } else {
-            analyzer.stop()
-        }
         if (rack == RackId.PRESETS) {
             engine.refreshOutputInfo()
+        }
+    }
+
+    private fun hasRecordAudioPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            getApplication(),
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun setShowEqSpectrumMeter(show: Boolean) {
+        _uiState.update { it.copy(showEqSpectrumMeter = show) }
+    }
+
+    fun syncSpectrumLifecycle(eqVisible: Boolean, analyzerVisible: Boolean, foreground: Boolean = true) {
+        val permissionGranted = hasRecordAudioPermission()
+        val shouldRun = foreground && permissionGranted && licenseManager.refresh().dspAllowed &&
+                (analyzerVisible || (eqVisible && _uiState.value.showEqSpectrumMeter))
+
+        if (shouldRun) {
+            startSpectrum()
+        } else {
+            stopSpectrum()
         }
     }
 

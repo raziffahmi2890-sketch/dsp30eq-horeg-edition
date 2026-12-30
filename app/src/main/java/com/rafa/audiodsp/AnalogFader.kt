@@ -536,3 +536,4 @@ private fun DrawScope.drawFaderSlotAndKnob(
         drawCircle(color = accent.copy(alpha = 0.35f), radius = ledRadius * 2.4f, center = ledCenter)
     }
     drawCircle(color = if (active) accent else Color(0xFF45385F), radius = ledRadius, center = ledCenter)
+}

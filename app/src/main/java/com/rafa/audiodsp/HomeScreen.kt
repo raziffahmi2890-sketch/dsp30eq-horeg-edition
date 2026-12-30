@@ -38,6 +38,17 @@ fun DspHomeScreen(viewModel: DspViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showActivationDialog by remember { mutableStateOf(false) }
+    var hasRecordAudioPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasRecordAudioPermission = granted
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -57,6 +68,14 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+    }
+
+    LaunchedEffect(state.selectedRack, hasRecordAudioPermission, state.showEqSpectrumMeter) {
+        viewModel.syncSpectrumLifecycle(
+            eqVisible = state.selectedRack == RackId.EQ,
+            analyzerVisible = state.selectedRack == RackId.ANALYZER,
+            foreground = true
+        )
     }
 
     Scaffold(containerColor = ConsolePalette.Background) { insets ->
@@ -137,6 +156,11 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 onResetFlat = { viewModel.resetFlat() },
                                 onBypassToggle = { viewModel.setEqBypass(!state.eqBypass) },
                                 onCurveModeChange = { viewModel.setCurveMode(it) },
+                                showSpectrumMeter = state.showEqSpectrumMeter,
+                                hasRecordAudioPermission = hasRecordAudioPermission,
+                                spectrumState = viewModel.getSpectrumAnalyzer().state,
+                                onShowSpectrumMeterChange = { viewModel.setShowEqSpectrumMeter(it) },
+                                onRequestRecordAudio = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                                 compact = compact,
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             )
