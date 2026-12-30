@@ -80,6 +80,7 @@ fun DspHomeScreen(viewModel: DspViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
+                    viewModel.refreshFromEngine()
                     foreground = true
                     hasRecordAudioPermission = ContextCompat.checkSelfPermission(
                         context,

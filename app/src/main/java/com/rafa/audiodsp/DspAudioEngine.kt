@@ -177,6 +177,10 @@ class DspAudioEngine private constructor() {
         apply(currentSettings.copy(eq = currentSettings.eq.copy(gains = gains)))
     }
 
+    /** Snapshot pengaturan aktif untuk sinkronisasi UI setelah perubahan dari notifikasi. */
+    @Synchronized
+    fun settingsSnapshot(): DspSettings = currentSettings
+
     /** Memperbarui informasi format output & perangkat aktif. */
     @Synchronized
     fun refreshOutputInfo() {

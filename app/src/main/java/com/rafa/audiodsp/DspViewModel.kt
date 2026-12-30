@@ -161,6 +161,23 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(license = licenseManager.refresh()) }
     }
 
+    /** Menyelaraskan UiState dengan pengaturan engine setelah aksi notifikasi. */
+    fun refreshFromEngine() {
+        val s = engine.settingsSnapshot()
+        _uiState.update {
+            it.copy(
+                eqGains = s.eq.gains,
+                preampDb = s.eq.preampDb,
+                eqBypass = s.eq.bypass,
+                masterVolumeDb = s.masterVolumeDb,
+                mbc = s.mbc,
+                limiter = s.limiter,
+                punchyDynamics = s.punchyDynamics,
+                fx = s.fx
+            )
+        }
+    }
+
     fun dismissLicenseError() {
         _uiState.update { it.copy(licenseError = null) }
     }
