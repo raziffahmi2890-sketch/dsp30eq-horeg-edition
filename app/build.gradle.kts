@@ -18,8 +18,15 @@ fun secretProp(propKey: String, envKey: String): String? =
     localProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
         ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
 
-val licenseSalt = (secretProp("license.salt", "LICENSE_SALT")?.trim('"')?.trim('\'')
-    ?: "rafadsp-debug-local-activation")
+val licenseSaltRaw = secretProp("license.salt", "LICENSE_SALT")?.trim('"')?.trim('\'')
+val isReleaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+if (isReleaseBuild && licenseSaltRaw == null) {
+    throw GradleException(
+        "Build rilis memerlukan license.salt (local.properties) atau LICENSE_SALT (environment). " +
+            "Fallback salt debug tidak diizinkan untuk produksi."
+    )
+}
+val licenseSalt = (licenseSaltRaw ?: "rafadsp-debug-local-activation")
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
@@ -60,7 +67,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 aktif hanya untuk rilis yang benar-benar ditandatangani;
+            // build rilis lokal tanpa keystore tetap bisa diuji tanpa obfuskasi.
+            isMinifyEnabled = hasReleaseSigning
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
