@@ -44,7 +44,7 @@ data class UiState(
     val license: LicenseState = LicenseState(),
     val licenseError: String? = null,
     val showEqSpectrumMeter: Boolean = true,
-    val clipGuardEnabled: Boolean = true,
+    val clipGuardEnabled: Boolean = false,
     val clipGuardTrims: Int = 0,
     val abSlotA: DspSnapshot? = null,
     val abSlotB: DspSnapshot? = null,
@@ -71,6 +71,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     private var morphJob: Job? = null
     private var spatialJob: Job? = null
     private var virtualizerBefore8d: Float? = null
+    private var clipGuardTrimDb = 0f
     private var lastSpectrumVisibility = Triple(false, false, true)
 
     init {
@@ -134,12 +135,14 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             var lastTrimAt = 0L
             analyzer.state.collect { spec ->
                 if (!_uiState.value.clipGuardEnabled || spec.instantPeak < 0.98f) return@collect
+                if (clipGuardTrimDb >= 3f) return@collect
                 val now = System.currentTimeMillis()
-                if (now - lastTrimAt < 1_500L) return@collect
+                if (now - lastTrimAt < 3_000L) return@collect
                 val current = _uiState.value.masterVolumeDb
                 val trimmed = (current - 0.5f).coerceAtLeast(MASTER_MIN_DB)
                 if (trimmed >= current) return@collect
                 lastTrimAt = now
+                clipGuardTrimDb += current - trimmed
                 _uiState.update {
                     it.copy(
                         masterVolumeDb = trimmed,
@@ -286,6 +289,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setClipGuardEnabled(enabled: Boolean) {
+        clipGuardTrimDb = 0f
         _uiState.update { it.copy(clipGuardEnabled = enabled) }
     }
 
@@ -726,6 +730,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     // ---------- Internal ----------
 
     fun setMasterVolumeDb(value: Float) {
+        clipGuardTrimDb = 0f
         val clamped = value.takeIf { it.isFinite() }?.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB) ?: 0f
         _uiState.update { it.copy(masterVolumeDb = clamped) }
         scheduleApply()
