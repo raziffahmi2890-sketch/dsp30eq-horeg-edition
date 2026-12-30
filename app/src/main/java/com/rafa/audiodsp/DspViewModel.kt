@@ -152,6 +152,10 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        viewModelScope.launch {
+            engine.externalApplyEvents.collect { refreshFromEngine() }
+        }
+
         deviceManager.startListening { onAudioDeviceChanged() }
         viewModelScope.launch {
             while (true) {

@@ -41,6 +41,7 @@ class DspForegroundService : Service() {
                         )
                     )
                 )
+                engine.notifyExternalApply()
                 DspForegroundService.updateNotification(this)
             }
             return START_STICKY
@@ -104,7 +105,7 @@ class DspForegroundService : Service() {
         private const val ACTION_STOP = "com.rafa.audiodsp.ACTION_STOP_DSP"
         private const val ACTION_APPLY_PRESET = "com.rafa.audiodsp.ACTION_APPLY_PRESET"
         private const val EXTRA_PRESET_ID = "preset_id"
-        private val QUICK_PRESETS = listOf("builtin:flat" to "Flat", "bass_boost" to "Bass", "horeg" to "Horeg")
+        private val QUICK_PRESETS = listOf("builtin:flat" to "Flat", "horeg" to "Horeg")
 
         fun start(context: Context) {
             val intent = Intent(context, DspForegroundService::class.java)
@@ -154,6 +155,7 @@ class DspForegroundService : Service() {
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setOngoing(true)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop DSP", stopPendingIntent)
             QUICK_PRESETS.forEachIndexed { index, (presetId, label) ->
                 val presetIntent = Intent(context, DspForegroundService::class.java).apply {
                     action = ACTION_APPLY_PRESET
@@ -161,15 +163,13 @@ class DspForegroundService : Service() {
                 }
                 val presetPendingIntent = PendingIntent.getService(
                     context,
-                    index + 1,
+                    index + 2,
                     presetIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 builder.addAction(android.R.drawable.ic_media_play, label, presetPendingIntent)
             }
-            return builder
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop DSP", stopPendingIntent)
-                .build()
+            return builder.build()
         }
     }
 }

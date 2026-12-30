@@ -6,7 +6,9 @@ import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Virtualizer
 import android.os.Build
 import androidx.annotation.RequiresApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
@@ -34,6 +36,13 @@ class DspAudioEngine private constructor() {
 
     private val _state = MutableStateFlow(EngineState())
     val state: StateFlow<EngineState> = _state
+    private val _externalApplyEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val externalApplyEvents: SharedFlow<Unit> = _externalApplyEvents
+
+    /** Dipanggil layanan saat preset diterapkan dari notifikasi agar UiState tersinkron. */
+    fun notifyExternalApply() {
+        _externalApplyEvents.tryEmit(Unit)
+    }
 
     /**
      * Inisialisasi global output DSP pada audio session 0.
