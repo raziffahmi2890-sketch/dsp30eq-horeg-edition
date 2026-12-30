@@ -197,6 +197,7 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 onTogglePunchy = { viewModel.togglePunchyDynamics() },
                                 onUpdatePunchy = { transform -> viewModel.updatePunchyDynamics(transform) },
                                 onToggleClipGuard = { viewModel.setClipGuardEnabled(!state.clipGuardEnabled) },
+                                onToggleBatterySaver = { viewModel.setBatterySaverEnabled(!state.batterySaverEnabled) },
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             )
 

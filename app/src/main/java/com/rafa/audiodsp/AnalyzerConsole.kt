@@ -171,6 +171,7 @@ fun Rack5AnalyzerScreen(
                     bands = spectrum.bands,
                     eqGains = state.eqGains,
                     eqBypass = state.eqBypass,
+                    ecoMode = state.batterySaverEnabled,
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
                 VuMeter(
@@ -288,6 +289,7 @@ private fun SpectrumGraph(
     bands: List<Float>,
     eqGains: List<Float>,
     eqBypass: Boolean,
+    ecoMode: Boolean,
     modifier: Modifier = Modifier
 ) {
     val labelPaint = remember {
@@ -300,7 +302,7 @@ private fun SpectrumGraph(
     // 16 bucket warna dialokasikan tidak merata: 10 untuk teal->cyan (0..0.82)
     // dan 6 untuk emas->merah (0.82..1.0) agar gradasi puncak 2x lebih halus
     // tanpa menambah jumlah perintah drawPath per frame.
-    val renderBarCount = 180
+    val renderBarCount = if (ecoMode) 90 else 180
     val colorBucketCount = LOW_COLOR_BUCKETS + HIGH_COLOR_BUCKETS
     val peakHeights = remember { FloatArray(renderBarCount) }
     val barPaths = remember { Array(colorBucketCount) { Path() } }
@@ -409,19 +411,13 @@ private fun SpectrumGraph(
 
             labelPaint.textSize = 6.sp.toPx()
             labelPaint.color = Color(0xFF8EA2B8).toArgb()
-            // Label frekuensi utama di sepanjang sumbu 180 bar
-            for (freqIndex in listOf(0, 30, 60, 90, 120, 150, 179)) {
+            // Label frekuensi utama, proporsional terhadap jumlah bar aktif
+            val labelNames = listOf("20Hz", "80Hz", "250Hz", "1kHz", "4kHz", "10kHz", "20kHz")
+            for (slot in labelNames.indices) {
+                val fraction = slot.toFloat() / (labelNames.size - 1)
+                val freqIndex = (fraction * (renderBarCount - 1)).toInt()
                 val center = (freqIndex + 0.5f) / renderBarCount * w
-                val labelText = when (freqIndex) {
-                    0 -> "20Hz"
-                    30 -> "80Hz"
-                    60 -> "250Hz"
-                    90 -> "1kHz"
-                    120 -> "4kHz"
-                    150 -> "10kHz"
-                    else -> "20kHz"
-                }
-                nativeCanvas.drawText(labelText, center, h - 1.dp.toPx(), labelPaint)
+                nativeCanvas.drawText(labelNames[slot], center, h - 1.dp.toPx(), labelPaint)
             }
         }
     }

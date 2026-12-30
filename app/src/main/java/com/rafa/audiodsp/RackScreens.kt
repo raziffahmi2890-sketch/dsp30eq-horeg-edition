@@ -150,7 +150,7 @@ fun Rack1EqScreen(
                 val scrollState = rememberScrollState()
                 val fallbackSpectrumFlow = remember { MutableStateFlow(SpectrumState()) }
                 val spectrumData by (spectrumState ?: fallbackSpectrumFlow).collectAsStateWithLifecycle()
-                val meterEnabled = showSpectrumMeter && hasRecordAudioPermission
+                val meterEnabled = showSpectrumMeter && hasRecordAudioPermission && !state.batterySaverEnabled
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)

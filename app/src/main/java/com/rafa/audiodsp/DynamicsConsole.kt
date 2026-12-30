@@ -75,6 +75,7 @@ fun Rack2DynamicsScreen(
     onTogglePunchy: () -> Unit,
     onUpdatePunchy: ((PunchyDynamicsSettings) -> PunchyDynamicsSettings) -> Unit,
     onToggleClipGuard: () -> Unit = {},
+    onToggleBatterySaver: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val mbc = state.mbc
@@ -121,6 +122,12 @@ fun Rack2DynamicsScreen(
                     active = state.clipGuardEnabled,
                     accent = ConsolePalette.Green,
                     onClick = onToggleClipGuard
+                )
+                TogglePill(
+                    text = "ECO",
+                    active = state.batterySaverEnabled,
+                    accent = ConsolePalette.Gold,
+                    onClick = onToggleBatterySaver
                 )
                 ConsoleStatusChip("MBC ${if (state.output.mbcAvailable) "HW" else "N/A"}", state.output.mbcAvailable, ConsolePalette.Cyan)
                 ConsoleStatusChip("LIM ${if (state.output.limiterAvailable) "HW" else "N/A"}", state.output.limiterAvailable, ConsolePalette.Pink)

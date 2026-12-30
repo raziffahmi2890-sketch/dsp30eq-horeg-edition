@@ -48,7 +48,8 @@ data class UiState(
     val abSlotA: DspSnapshot? = null,
     val abSlotB: DspSnapshot? = null,
     val abActive: Char? = null,
-    val abMorph: Boolean = true
+    val abMorph: Boolean = true,
+    val batterySaverEnabled: Boolean = false
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
@@ -277,6 +278,10 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setClipGuardEnabled(enabled: Boolean) {
         _uiState.update { it.copy(clipGuardEnabled = enabled) }
+    }
+
+    fun setBatterySaverEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(batterySaverEnabled = enabled) }
     }
 
     // ---------- A/B Compare & Morph ----------
