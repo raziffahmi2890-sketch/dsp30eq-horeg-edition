@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -55,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.log10
 import kotlin.math.max
 
@@ -87,6 +92,12 @@ fun Rack5AnalyzerScreen(
     }
     val spectrumState by viewModel.spectrumState.collectAsStateWithLifecycle()
     val spectrum = spectrumState
+    val dominantIndex = spectrum.bands.indices.maxByOrNull { spectrum.bands[it] } ?: 0
+    val dominantText = if (spectrum.bands.getOrElse(dominantIndex) { 0f } > 0.02f) {
+        "PEAK ${Frequencies.label(dominantIndex)}"
+    } else {
+        "PEAK —"
+    }
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -159,7 +170,7 @@ fun Rack5AnalyzerScreen(
                         maxLines = 1
                     )
                     Text(
-                        if (spectrum.error != null) spectrum.error.orEmpty() else "30-BAND ISO 1/3 OCT",
+                        if (spectrum.error != null) spectrum.error.orEmpty() else "$dominantText • 30-BAND ISO",
                         color = if (spectrum.error != null) ConsolePalette.Red else ConsolePalette.TextDim,
                         fontSize = 6.sp,
                         fontFamily = FontFamily.Monospace,
@@ -325,6 +336,7 @@ private fun SpectrumGraph(
             strokeJoin = Paint.Join.ROUND
         }
     }
+    var selectedBand by remember { mutableStateOf(-1) }
     val zeroLinePaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -337,6 +349,17 @@ private fun SpectrumGraph(
             .clip(RoundedCornerShape(6.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF070B12), Color(0xFF04070C))))
             .border(1.dp, Color(0xFF223142), RoundedCornerShape(6.dp))
+            .pointerInput(bands.size) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val up = waitForUpOrCancellation()
+                    if (up != null && (up.position - down.position).getDistance() < 24.dp.toPx() && size.width > 0f) {
+                        val ratio = (up.position.x / size.width).coerceIn(0f, 1f)
+                        val band = (ratio * (bands.size - 1).coerceAtLeast(1)).roundToInt().coerceIn(0, bands.size - 1)
+                        selectedBand = if (selectedBand == band) -1 else band
+                    }
+                }
+            }
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
             val w = size.width
@@ -418,6 +441,20 @@ private fun SpectrumGraph(
                 val freqIndex = (fraction * (renderBarCount - 1)).toInt()
                 val center = (freqIndex + 0.5f) / renderBarCount * w
                 nativeCanvas.drawText(labelNames[slot], center, h - 1.dp.toPx(), labelPaint)
+            }
+
+            // Readout band terpilih (tap pada grafik): frekuensi, level dB, dan gain EQ
+            if (selectedBand in bands.indices) {
+                val ratio = selectedBand.toFloat() / (bands.size - 1).coerceAtLeast(1)
+                val cursorX = (ratio * w).coerceIn(0f, w)
+                drawLine(Color.White.copy(alpha = 0.55f), Offset(cursorX, 0f), Offset(cursorX, plotBottom), 1.dp.toPx())
+                val magnitude = bands[selectedBand].coerceIn(0f, 1f)
+                val eqGain = eqGains.getOrElse(selectedBand) { 0f }
+                val readout = "${Frequencies.label(selectedBand)}  ${toDbString(magnitude)}  EQ ${String.format(Locale.US, "%+.1f", eqGain)} dB"
+                labelPaint.textSize = 7.sp.toPx()
+                labelPaint.color = Color.White.toArgb()
+                val textX = cursorX.coerceIn(90.dp.toPx(), (w - 90.dp.toPx()).coerceAtLeast(90.dp.toPx()))
+                nativeCanvas.drawText(readout, textX, 11.dp.toPx(), labelPaint)
             }
         }
     }
