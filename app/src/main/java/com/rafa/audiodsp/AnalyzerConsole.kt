@@ -169,6 +169,8 @@ fun Rack5AnalyzerScreen(
                 }
                 SpectrumGraph(
                     bands = spectrum.bands,
+                    eqGains = state.eqGains,
+                    eqBypass = state.eqBypass,
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
                 VuMeter(
@@ -282,7 +284,12 @@ fun Rack5AnalyzerScreen(
 }
 
 @Composable
-private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
+private fun SpectrumGraph(
+    bands: List<Float>,
+    eqGains: List<Float>,
+    eqBypass: Boolean,
+    modifier: Modifier = Modifier
+) {
     val labelPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
@@ -307,6 +314,20 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
     }
     val peakPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.White.copy(alpha = 0.9f).toArgb() }
+    }
+    val curvePath = remember { Path() }
+    val curvePaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+    }
+    val zeroLinePaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color(0xFF3A5166).copy(alpha = 0.65f).toArgb()
+        }
     }
 
     Box(
@@ -367,6 +388,23 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             for (i in 0..3) {
                 val y = plotBottom * i / 3f
                 drawLine(Color(0xFF14202B), Offset(0f, y), Offset(w, y), 1f)
+            }
+
+            // Overlay kurva EQ 30-band di atas spectrum + garis referensi 0 dB.
+            if (eqGains.isNotEmpty()) {
+                val dbRange = EQ_MAX_DB - EQ_MIN_DB
+                curvePath.rewind()
+                for (i in eqGains.indices) {
+                    val x = (i + 0.5f) / eqGains.size * w
+                    val norm = ((eqGains[i].coerceIn(EQ_MIN_DB, EQ_MAX_DB) - EQ_MIN_DB) / dbRange).coerceIn(0f, 1f)
+                    val y = plotBottom - norm * plotBottom
+                    if (i == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
+                }
+                zeroLinePaint.strokeWidth = 1.dp.toPx()
+                nativeCanvas.drawLine(0f, plotBottom / 2f, w, plotBottom / 2f, zeroLinePaint)
+                curvePaint.color = (if (eqBypass) ConsolePalette.TextDim else ConsolePalette.Cyan).toArgb()
+                curvePaint.strokeWidth = (if (eqBypass) 1.2f else 2.2f).dp.toPx()
+                nativeCanvas.drawPath(curvePath, curvePaint)
             }
 
             labelPaint.textSize = 6.sp.toPx()

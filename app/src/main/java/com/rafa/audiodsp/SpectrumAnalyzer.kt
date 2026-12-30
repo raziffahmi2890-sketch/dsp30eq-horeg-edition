@@ -113,10 +113,14 @@ class SpectrumAnalyzer {
                             // Interpolasi fraksional pada frekuensi tengah: band bawah yang
                             // lebar pitanya lebih sempit dari satu bin tetap mendapat nilai
                             // berbeda satu sama lain, tidak "bersamaan" / datar berbarengan.
-                            val centerPos = ((centerFreq / maxFrequency) * binCount).coerceIn(1f, maxBin.toFloat())
-                            val b0 = centerPos.toInt().coerceIn(1, maxBin)
+                            val centerPos = ((centerFreq / maxFrequency) * binCount).coerceIn(0f, maxBin.toFloat())
+                            val posFloor = centerPos.toInt()
+                            val b0 = posFloor.coerceIn(1, maxBin)
                             val b1 = (b0 + 1).coerceIn(1, maxBin)
-                            val frac = centerPos - b0
+                            // Fraksi dihitung terhadap floor asli (bisa 0 untuk band di bawah
+                            // bin pertama ~94 Hz) agar band bawah tidak semua jatuh pada
+                            // nilai bin yang sama dan membentuk dataran rata.
+                            val frac = (centerPos - posFloor).coerceIn(0f, 1f)
                             val centerMag = binMagnitude(b0) * (1f - frac) + binMagnitude(b1) * frac
                             val lowWeight = (1f - 2f * band.toFloat() / Frequencies.BAND_COUNT).coerceIn(0f, 1f)
                             val combined = magnitude * (1f - lowWeight) + centerMag * lowWeight
