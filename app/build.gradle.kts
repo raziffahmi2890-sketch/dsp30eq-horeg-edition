@@ -106,4 +106,7 @@ dependencies {
     
     // Debugging UI
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Unit test logika murni (JVM lokal)
+    testImplementation("junit:junit:4.13.2")
 }

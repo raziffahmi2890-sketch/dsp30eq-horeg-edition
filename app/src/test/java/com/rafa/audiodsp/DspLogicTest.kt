@@ -1,0 +1,97 @@
+package com.rafa.audiodsp
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DspLogicTest {
+
+    @Test
+    fun frequencies_iso30_terurut_dan_lengkap() {
+        assertEquals(30, Frequencies.BAND_COUNT)
+        assertEquals(30, Frequencies.iso30.size)
+        assertEquals(25f, Frequencies.iso30.first())
+        assertEquals(20000f, Frequencies.iso30.last())
+        for (i in 1 until Frequencies.iso30.size) {
+            assertTrue(Frequencies.iso30[i] > Frequencies.iso30[i - 1])
+        }
+        assertEquals("25", Frequencies.label(0))
+        assertEquals("31.5", Frequencies.label(1))
+        assertEquals("1K", Frequencies.label(16))
+        assertEquals("20K", Frequencies.label(29))
+        assertEquals("", Frequencies.label(99))
+        assertEquals(1000f, Frequencies.frequency(99))
+    }
+
+    @Test
+    fun eqSettings_normalizeGains_mengapit_dan_mengganti_nan() {
+        val input = List(30) { i ->
+            when (i) {
+                0 -> 99f
+                1 -> -99f
+                2 -> Float.NaN
+                else -> i.toFloat() - 10f
+            }
+        }
+        val result = EqSettings.normalizeGains(input)
+        assertEquals(30, result.size)
+        assertEquals(EQ_MAX_DB, result[0], 0.0001f)
+        assertEquals(EQ_MIN_DB, result[1], 0.0001f)
+        assertEquals(0f, result[2], 0.0001f)
+        assertEquals(-7f, result[3], 0.0001f)
+    }
+
+    @Test
+    fun dspSnapshot_lerpTo_ujung_dan_tengah() {
+        val low = DspSnapshot(
+            eqGains = List(30) { -6f },
+            preampDb = -3f,
+            masterVolumeDb = -12f,
+            eqBypass = false,
+            fx = FxSettings(bassBoost = 0f, virtualizer = 0f, balance = 0f)
+        )
+        val high = DspSnapshot(
+            eqGains = List(30) { 6f },
+            preampDb = 3f,
+            masterVolumeDb = 0f,
+            eqBypass = true,
+            fx = FxSettings(bassBoost = 100f, virtualizer = 100f, balance = 0f)
+        )
+
+        val start = low.lerpTo(high, 0f)
+        assertEquals(-6f, start.eqGains[0], 0.0001f)
+        assertEquals(-3f, start.preampDb, 0.0001f)
+        assertEquals(-12f, start.masterVolumeDb, 0.0001f)
+        assertFalse(start.eqBypass)
+
+        val mid = low.lerpTo(high, 0.5f)
+        assertEquals(0f, mid.eqGains[0], 0.0001f)
+        assertEquals(0f, mid.preampDb, 0.0001f)
+        assertEquals(-6f, mid.masterVolumeDb, 0.0001f)
+        assertEquals(50f, mid.fx.bassBoost, 0.0001f)
+        assertTrue(mid.eqBypass) // mode diskrit berganti di tengah
+
+        val end = low.lerpTo(high, 1f)
+        assertEquals(6f, end.eqGains[29], 0.0001f)
+        assertEquals(3f, end.preampDb, 0.0001f)
+        assertEquals(0f, end.masterVolumeDb, 0.0001f)
+        assertTrue(end.eqBypass)
+        assertEquals(100f, end.fx.bassBoost, 0.0001f)
+    }
+
+    @Test
+    fun licenseState_dspAllowed_berdasarkan_status() {
+        assertTrue(LicenseState(status = LicenseStatus.TRIAL).dspAllowed)
+        assertTrue(LicenseState(status = LicenseStatus.ACTIVE).dspAllowed)
+        assertFalse(LicenseState(status = LicenseStatus.EXPIRED).dspAllowed)
+    }
+
+    @Test
+    fun roundDb_snap_setengah_dan_mengapit() {
+        assertEquals(0.5f, roundDb(0.4f), 0.0001f)
+        assertEquals(-1f, roundDb(-1.2f), 0.0001f)
+        assertEquals(EQ_MAX_DB, roundDb(99f), 0.0001f)
+        assertEquals(EQ_MIN_DB, roundDb(-99f), 0.0001f)
+    }
+}
