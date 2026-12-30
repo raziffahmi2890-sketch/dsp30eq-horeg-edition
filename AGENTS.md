@@ -16,13 +16,17 @@ Panduan ini dibaca otomatis oleh OpenCode (lokal maupun GitHub Actions) saat bek
 - `app/src/main/java/com/rafa/audiodsp/DspForegroundService.kt` — foreground service `START_STICKY` bertipe `mediaPlayback` agar DSP tetap aktif di background.
 - `app/src/main/java/com/rafa/audiodsp/HomeScreen.kt` — UI konsol 30-band bergaya TaGunner EQ; 30 fader dipetakan/dirata-rata ke 10 band DSP.
 - `app/src/main/java/com/rafa/audiodsp/CommonComponents.kt` — komponen UI konsol yang dapat dipakai ulang (`ConsoleFader`, dll.).
-- `app/src/main/java/com/rafa/audiodsp/MainActivity.kt` — **belum ada** (manifest sudah mereferensikan `.MainActivity`).
+- `app/src/main/java/com/rafa/audiodsp/MainActivity.kt` — activity utama (sudah ada, direferensikan manifest).
+- `app/src/main/java/com/rafa/audiodsp/AnalogFader.kt` — 30 fader EQ dengan LED strip spektrum opsional (`showMeter`, `meterLevel` dibaca di draw phase saja).
+- `app/src/main/java/com/rafa/audiodsp/SpectrumAnalyzer.kt` — `Visualizer(0)` global output, `StateFlow<SpectrumState>` (30 band + `instantPeak` untuk Clip Guard).
+- `app/src/main/java/com/rafa/audiodsp/AnalyzerConsole.kt` — `SpectrumGraph` 180 bar (90 pada mode ECO), overlay kurva EQ, batching `Path` 16 bucket warna.
+- `app/src/main/java/com/rafa/audiodsp/DspViewModel.kt` — UDF `StateFlow<UiState>`, `syncSpectrumLifecycle` (satu-satunya otoritas analyzer), Clip Guard, A/B morph, Quick Preset sync.
 
 ## Kondisi Repo Saat Ini (perlu diketahui sebelum mengubah kode)
 
-- Gradle wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/*`) belum ada — perlu di-generate sebelum build.
-- `MainActivity.kt` belum dibuat sehingga aplikasi belum bisa dijalankan.
-- `HomeScreen.kt` / `CommonComponents.kt` kemungkinan masih memiliki referensi yang belum lengkap (mis. `AudioDeviceProfileManager`, `Frequencies`, signature `Header`). Perbaiki error kompilasi sebelum menambah fitur baru.
+- Gradle wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/*`) dan `MainActivity.kt` **sudah ada**; proyek dapat di-build langsung.
+- Build rilis (`assembleRelease`) **wajib** memiliki `license.salt` di `local.properties` atau `LICENSE_SALT` di environment; fallback salt debug ditolak oleh guard di `app/build.gradle.kts`.
+- R8/minify aktif hanya untuk rilis yang ditandatangani (`release.storeFile`, `release.storePassword`, `release.keyAlias`, `release.keyPassword`).
 - Jangan mengembalikan refactor lama yang rusak; jaga file tetap utuh dan bisa dikompilasi.
 
 ## Konvensi
@@ -37,5 +41,6 @@ Panduan ini dibaca otomatis oleh OpenCode (lokal maupun GitHub Actions) saat bek
 
 ## Verifikasi
 
-- Setelah mengubah kode Kotlin/Gradle: jalankan `./gradlew assembleDebug` (setelah wrapper tersedia) atau `gradle assembleDebug`, lalu perbaiki error sebelum selesai.
+- Setelah mengubah kode Kotlin/Gradle: jalankan `./gradlew :app:assembleDebug :app:testDebugUnitTest`, lalu perbaiki error sebelum selesai.
+- Untuk uji di perangkat fisik: `adb install app/build/outputs/apk/debug/app-debug.apk` (hapus versi lama bila tanda tangan berbeda).
 - Jaga diff tetap kecil dan fokus pada permintaan.
