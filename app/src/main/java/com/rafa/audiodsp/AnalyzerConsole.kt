@@ -286,8 +286,8 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             textAlign = Paint.Align.CENTER
         }
     }
-    // Menggunakan 60 bar (densitas tinggi ala DAW) dengan interpolasi linear dari 30 band asli
-    val renderBarCount = 60
+    // Menggunakan 120 bar (densitas tinggi ala DAW) dengan interpolasi linear dari 30 band asli
+    val renderBarCount = 120
     val peakHeights = remember { FloatArray(renderBarCount) }
 
     Box(
@@ -301,7 +301,7 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             val h = size.height
             val labelHeight = 10.dp.toPx()
             val plotBottom = (h - labelHeight).coerceAtLeast(1f)
-            val gap = 0.8.dp.toPx() // Gap lebih rapat ala DAW
+            val gap = 0.5.dp.toPx() // Gap lebih rapat ala DAW
             val barWidth = ((w - gap * (renderBarCount - 1)) / renderBarCount).coerceAtLeast(1f)
 
             // Grid dB horizontal ala DAW (-6dB, -12dB, -24dB)
@@ -311,7 +311,7 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             }
 
             for (index in 0 until renderBarCount) {
-                // Interpolasi mulus dari 30 band asli ke 60 render bar
+                // Interpolasi mulus dari 30 band asli ke 120 render bar
                 val srcPos = index.toFloat() / (renderBarCount - 1) * (bands.size - 1)
                 val srcIdx = srcPos.toInt().coerceIn(0, bands.size - 1)
                 val nextIdx = (srcIdx + 1).coerceIn(0, bands.size - 1)
@@ -369,17 +369,17 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             labelPaint.textSize = 6.sp.toPx()
             labelPaint.color = Color(0xFF8EA2B8).toArgb()
             val nativeCanvas = drawContext.canvas.nativeCanvas
-            // Label frekuensi utama di sepanjang sumbu 60 bar
-            for (freqIndex in listOf(0, 10, 20, 30, 40, 50, 59)) {
+            // Label frekuensi utama di sepanjang sumbu 120 bar
+            for (freqIndex in listOf(0, 20, 40, 60, 80, 100, 119)) {
                 val center = (freqIndex + 0.5f) / renderBarCount * w
                 // Mapping label frekuensi perkiraan
                 val labelText = when(freqIndex) {
                     0 -> "20Hz"
-                    10 -> "80Hz"
-                    20 -> "250Hz"
-                    30 -> "1kHz"
-                    40 -> "4kHz"
-                    50 -> "10kHz"
+                    20 -> "80Hz"
+                    40 -> "250Hz"
+                    60 -> "1kHz"
+                    80 -> "4kHz"
+                    100 -> "10kHz"
                     else -> "20kHz"
                 }
                 nativeCanvas.drawText(labelText, center, h - 1.dp.toPx(), labelPaint)
