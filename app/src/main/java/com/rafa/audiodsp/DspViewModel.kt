@@ -102,12 +102,6 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch {
-            analyzer.state.collect { spectrum ->
-                _uiState.update { it.copy(spectrum = spectrum) }
-            }
-        }
-
         engine.initialize(application)
         engine.apply(collectSettings(_uiState.value))
         val initialLicense = licenseManager.refresh()

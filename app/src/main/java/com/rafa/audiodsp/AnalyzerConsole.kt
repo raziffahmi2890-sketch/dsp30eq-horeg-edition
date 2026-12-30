@@ -3,6 +3,7 @@ package com.rafa.audiodsp
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -83,7 +85,8 @@ fun Rack5AnalyzerScreen(
             viewModel.reportStatus("Izin RECORD_AUDIO ditolak; spectrum analyzer tidak aktif", isError = true)
         }
     }
-    val spectrum = state.spectrum
+    val spectrumState by viewModel.spectrumState.collectAsStateWithLifecycle()
+    val spectrum = spectrumState
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -286,9 +289,24 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             textAlign = Paint.Align.CENTER
         }
     }
-    // Menggunakan 120 bar (densitas tinggi ala DAW) dengan interpolasi linear dari 30 band asli
-    val renderBarCount = 120
+    // Menggunakan 180 bar (densitas tinggi ala DAW) dengan interpolasi mulus dari 30 band asli.
+    // Semua bar dikelompokkan ke 16 bucket warna dan digambar sebagai Path agar
+    // jumlah perintah gambar per frame tetap rendah (~17), bukan ~360.
+    val renderBarCount = 180
+    val colorBucketCount = 16
     val peakHeights = remember { FloatArray(renderBarCount) }
+    val barPaths = remember { Array(colorBucketCount) { Path() } }
+    val peakPath = remember { Path() }
+    val bucketPaints = remember {
+        Array(colorBucketCount) { i ->
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = spectrumMagnitudeColor((i + 0.5f) / colorBucketCount).toArgb()
+            }
+        }
+    }
+    val peakPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.White.copy(alpha = 0.9f).toArgb() }
+    }
 
     Box(
         modifier = modifier
@@ -301,8 +319,48 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
             val h = size.height
             val labelHeight = 10.dp.toPx()
             val plotBottom = (h - labelHeight).coerceAtLeast(1f)
-            val gap = 0.5.dp.toPx() // Gap lebih rapat ala DAW
+            val gap = 0.35.dp.toPx() // Gap sangat rapat ala DAW
             val barWidth = ((w - gap * (renderBarCount - 1)) / renderBarCount).coerceAtLeast(1f)
+            val minBarHeight = 1.5.dp.toPx()
+            val capHeight = 1.5.dp.toPx()
+            val srcStep = (bands.size - 1f) / (renderBarCount - 1).coerceAtLeast(1)
+            val nativeCanvas = drawContext.canvas.nativeCanvas
+
+            for (i in 0 until colorBucketCount) barPaths[i].rewind()
+            peakPath.rewind()
+
+            for (index in 0 until renderBarCount) {
+                // Interpolasi smoothstep dari 30 band asli ke 180 render bar
+                // agar tidak ada bar rendah yang "bersamaan" membentuk blok datar.
+                val srcPos = index * srcStep
+                val srcIdx = srcPos.toInt().coerceIn(0, bands.size - 1)
+                val nextIdx = (srcIdx + 1).coerceIn(0, bands.size - 1)
+                val rawFraction = srcPos - srcIdx
+                val fraction = rawFraction * rawFraction * (3f - 2f * rawFraction)
+                val magnitude = (bands.getOrElse(srcIdx) { 0f } * (1f - fraction) +
+                                 bands.getOrElse(nextIdx) { 0f } * fraction).coerceIn(0f, 1f)
+
+                val barHeight = max(magnitude * plotBottom, if (magnitude > 0.01f) minBarHeight else 0f)
+
+                // Peak hold & decay logic
+                val currentPeak = peakHeights[index]
+                peakHeights[index] = if (barHeight >= currentPeak) barHeight else max(currentPeak - 2f, barHeight)
+                val peakTop = plotBottom - peakHeights[index]
+
+                val left = index * (barWidth + gap)
+                val bucket = (magnitude * colorBucketCount).toInt().coerceIn(0, colorBucketCount - 1)
+                if (barHeight > 0f) {
+                    barPaths[bucket].addRect(left, plotBottom - barHeight, left + barWidth, plotBottom, Path.Direction.CW)
+                }
+                if (peakHeights[index] > minBarHeight) {
+                    peakPath.addRect(left, peakTop, left + barWidth, peakTop + capHeight, Path.Direction.CW)
+                }
+            }
+
+            for (i in 0 until colorBucketCount) {
+                nativeCanvas.drawPath(barPaths[i], bucketPaints[i])
+            }
+            nativeCanvas.drawPath(peakPath, peakPaint)
 
             // Grid dB horizontal ala DAW (-6dB, -12dB, -24dB)
             for (i in 0..3) {
@@ -310,76 +368,18 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
                 drawLine(Color(0xFF14202B), Offset(0f, y), Offset(w, y), 1f)
             }
 
-            for (index in 0 until renderBarCount) {
-                // Interpolasi mulus dari 30 band asli ke 120 render bar
-                val srcPos = index.toFloat() / (renderBarCount - 1) * (bands.size - 1)
-                val srcIdx = srcPos.toInt().coerceIn(0, bands.size - 1)
-                val nextIdx = (srcIdx + 1).coerceIn(0, bands.size - 1)
-                val fraction = srcPos - srcIdx
-                val magnitude = (bands.getOrElse(srcIdx) { 0f } * (1f - fraction) + 
-                                 bands.getOrElse(nextIdx) { 0f } * fraction).coerceIn(0f, 1f)
-
-                val barHeight = max(magnitude * plotBottom, if (magnitude > 0.01f) 1.5.dp.toPx() else 0f)
-
-                // Peak hold & decay logic
-                val currentPeak = peakHeights[index]
-                if (barHeight >= currentPeak) {
-                    peakHeights[index] = barHeight
-                } else {
-                    peakHeights[index] = max(currentPeak - 2f, barHeight)
-                }
-                val peakTop = plotBottom - peakHeights[index]
-
-                val left = index * (barWidth + gap)
-                val top = plotBottom - barHeight
-                val color = if (magnitude > 0.82f) {
-                    lerp(ConsolePalette.Gold, ConsolePalette.Red, (magnitude - 0.82f) / 0.18f)
-                } else {
-                    lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, magnitude / 0.82f)
-                }
-
-                // Background glow / transparan bar tipis
-                drawRoundRect(
-                    color = color.copy(alpha = 0.12f),
-                    topLeft = Offset(left, 0f),
-                    size = Size(barWidth, plotBottom),
-                    cornerRadius = CornerRadius(barWidth * 0.2f, barWidth * 0.2f)
-                )
-
-                // Bar utama
-                if (barHeight > 0f) {
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(left, top),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(barWidth * 0.2f, barWidth * 0.2f)
-                    )
-                }
-
-                // Peak cap (garis puncak tipis ala DAW)
-                if (peakHeights[index] > 1.5.dp.toPx()) {
-                    drawRect(
-                        color = Color.White.copy(alpha = 0.9f),
-                        topLeft = Offset(left, peakTop),
-                        size = Size(barWidth, 1.5.dp.toPx())
-                    )
-                }
-            }
-
             labelPaint.textSize = 6.sp.toPx()
             labelPaint.color = Color(0xFF8EA2B8).toArgb()
-            val nativeCanvas = drawContext.canvas.nativeCanvas
-            // Label frekuensi utama di sepanjang sumbu 120 bar
-            for (freqIndex in listOf(0, 20, 40, 60, 80, 100, 119)) {
+            // Label frekuensi utama di sepanjang sumbu 180 bar
+            for (freqIndex in listOf(0, 30, 60, 90, 120, 150, 179)) {
                 val center = (freqIndex + 0.5f) / renderBarCount * w
-                // Mapping label frekuensi perkiraan
-                val labelText = when(freqIndex) {
+                val labelText = when (freqIndex) {
                     0 -> "20Hz"
-                    20 -> "80Hz"
-                    40 -> "250Hz"
-                    60 -> "1kHz"
-                    80 -> "4kHz"
-                    100 -> "10kHz"
+                    30 -> "80Hz"
+                    60 -> "250Hz"
+                    90 -> "1kHz"
+                    120 -> "4kHz"
+                    150 -> "10kHz"
                     else -> "20kHz"
                 }
                 nativeCanvas.drawText(labelText, center, h - 1.dp.toPx(), labelPaint)
@@ -387,6 +387,13 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
         }
     }
 }
+
+private fun spectrumMagnitudeColor(v: Float): Color =
+    if (v > 0.82f) {
+        lerp(ConsolePalette.Gold, ConsolePalette.Red, (v - 0.82f) / 0.18f)
+    } else {
+        lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, v / 0.82f)
+    }
 
 @Composable
 private fun VuMeter(level: Float, peak: Float, modifier: Modifier = Modifier) {
