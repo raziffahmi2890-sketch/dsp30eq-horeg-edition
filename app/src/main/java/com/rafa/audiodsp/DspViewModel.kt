@@ -44,7 +44,11 @@ data class UiState(
     val licenseError: String? = null,
     val showEqSpectrumMeter: Boolean = true,
     val clipGuardEnabled: Boolean = true,
-    val clipGuardTrims: Int = 0
+    val clipGuardTrims: Int = 0,
+    val abSlotA: DspSnapshot? = null,
+    val abSlotB: DspSnapshot? = null,
+    val abActive: Char? = null,
+    val abMorph: Boolean = true
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
@@ -60,6 +64,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     val spectrumState: StateFlow<SpectrumState> = analyzer.state
 
     private var applyJob: Job? = null
+    private var morphJob: Job? = null
     private var lastSpectrumVisibility = Triple(false, false, true)
 
     init {
@@ -255,6 +260,73 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setClipGuardEnabled(enabled: Boolean) {
         _uiState.update { it.copy(clipGuardEnabled = enabled) }
+    }
+
+    // ---------- A/B Compare & Morph ----------
+
+    private fun currentSnapshot(): DspSnapshot = _uiState.value.let { s ->
+        DspSnapshot(
+            eqGains = s.eqGains,
+            preampDb = s.preampDb,
+            masterVolumeDb = s.masterVolumeDb,
+            eqBypass = s.eqBypass,
+            mbc = s.mbc,
+            limiter = s.limiter,
+            punchyDynamics = s.punchyDynamics,
+            fx = s.fx
+        )
+    }
+
+    fun storeAbSlot(slot: Char) {
+        val snapshot = currentSnapshot()
+        _uiState.update {
+            if (slot == 'A') it.copy(abSlotA = snapshot) else it.copy(abSlotB = snapshot)
+        }
+        reportStatus("A/B: slot $slot disimpan", isError = false)
+    }
+
+    fun setAbMorph(enabled: Boolean) {
+        _uiState.update { it.copy(abMorph = enabled) }
+    }
+
+    fun recallAbSlot(slot: Char) {
+        val target = if (slot == 'A') _uiState.value.abSlotA else _uiState.value.abSlotB
+        if (target == null) {
+            reportStatus("A/B: slot $slot belum disimpan", isError = true)
+            return
+        }
+        morphJob?.cancel()
+        _uiState.update { it.copy(abActive = slot) }
+        if (!_uiState.value.abMorph) {
+            applySnapshot(target)
+            reportStatus("A/B: slot $slot diterapkan instan", isError = false)
+            return
+        }
+        val from = currentSnapshot()
+        morphJob = viewModelScope.launch {
+            val steps = 18
+            for (step in 1..steps) {
+                applySnapshot(from.lerpTo(target, step.toFloat() / steps))
+                delay(16L)
+            }
+            reportStatus("A/B: morph ke slot $slot selesai", isError = false)
+        }
+    }
+
+    private fun applySnapshot(snapshot: DspSnapshot) {
+        _uiState.update {
+            it.copy(
+                eqGains = snapshot.eqGains,
+                preampDb = snapshot.preampDb,
+                masterVolumeDb = snapshot.masterVolumeDb,
+                eqBypass = snapshot.eqBypass,
+                mbc = snapshot.mbc,
+                limiter = snapshot.limiter,
+                punchyDynamics = snapshot.punchyDynamics,
+                fx = snapshot.fx
+            )
+        }
+        scheduleApply(immediate = true)
     }
 
     fun syncSpectrumLifecycle(eqVisible: Boolean, analyzerVisible: Boolean, foreground: Boolean = true) {
@@ -624,6 +696,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         applyJob?.cancel()
+        morphJob?.cancel()
         deviceManager.stopListening()
         analyzer.stop()
         super.onCleared()

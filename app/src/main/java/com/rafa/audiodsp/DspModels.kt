@@ -283,6 +283,37 @@ data class EngineState(
     val output: OutputInfo = OutputInfo()
 )
 
+/** Snapshot lengkap parameter DSP untuk perbandingan A/B dan morph halus. */
+data class DspSnapshot(
+    val eqGains: List<Float> = List(Frequencies.BAND_COUNT) { 0f },
+    val preampDb: Float = 0f,
+    val masterVolumeDb: Float = 0f,
+    val eqBypass: Boolean = false,
+    val mbc: MbcSettings = MbcSettings(),
+    val limiter: LimiterSettings = LimiterSettings(),
+    val punchyDynamics: PunchyDynamicsSettings = PunchyDynamicsSettings(),
+    val fx: FxSettings = FxSettings()
+) {
+    /** Interpolasi bertahap: parameter kontinu di-morph, mode diskrit berganti di tengah. */
+    fun lerpTo(target: DspSnapshot, t: Float): DspSnapshot = copy(
+        eqGains = eqGains.mapIndexed { i, value ->
+            value + (target.eqGains.getOrElse(i) { value } - value) * t
+        },
+        preampDb = preampDb + (target.preampDb - preampDb) * t,
+        masterVolumeDb = masterVolumeDb + (target.masterVolumeDb - masterVolumeDb) * t,
+        eqBypass = if (t >= 0.5f) target.eqBypass else eqBypass,
+        mbc = if (t >= 0.5f) target.mbc else mbc,
+        limiter = if (t >= 0.5f) target.limiter else limiter,
+        punchyDynamics = if (t >= 0.5f) target.punchyDynamics else punchyDynamics,
+        fx = fx.copy(
+            bassBoost = fx.bassBoost + (target.fx.bassBoost - fx.bassBoost) * t,
+            virtualizer = fx.virtualizer + (target.fx.virtualizer - fx.virtualizer) * t,
+            balance = fx.balance + (target.fx.balance - fx.balance) * t,
+            bypass = if (t >= 0.5f) target.fx.bypass else fx.bypass
+        ).sanitized()
+    )
+}
+
 data class SpectrumState(
     val bands: List<Float> = List(Frequencies.BAND_COUNT) { 0f },
     val level: Float = 0f,
