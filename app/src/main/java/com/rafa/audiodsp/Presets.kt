@@ -60,14 +60,14 @@ object EqPresets {
 
     fun flatGains(): List<Float> = List(BAND_COUNT) { 0f }
 
-    /** Horeg empuk & bersih: sub-bass dibatasi, mid tidak dicekik, headroom aman. */
+    /** Horeg lembut di sub-bass, nendang di 63–125 Hz, tetap jernih & anti-over. */
     val horeg: EqPreset = preset(
         "horeg", "Horeg",
-        2f, 3f, 4f, 4.5f, 4f, 3f, 2f, 1f, 0.5f, 0f,
-        -0.5f, -1f, -0.5f, 0f, 0.5f, 1f, 1.5f, 1.5f, 1.5f, 1.5f,
-        1f, 1f, 1f, 0.5f, 0.5f, 0f, 0f, -0.5f, -0.5f, -1f,
+        1.5f, 2.5f, 3.5f, 4.5f, 5f, 4.5f, 3.5f, 2f, 1f, 0.5f,
+        0f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f, 2f, 1.5f, 1.5f,
+        1f, 1f, 0.5f, 0.5f, 0f, 0f, -0.5f, -0.5f, -1f, -1f,
         preampDb = -6f,
-        bassBoost = 120f,
+        bassBoost = 100f,
         virtualizer = 100f
     )
 
