@@ -26,7 +26,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Cache Gradle Caches
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
@@ -41,8 +41,11 @@ jobs:
       - name: Decode release keystore
         # Jika secret KEYSTORE_BASE64 diisi, CI mem-build APK rilis bertanda
         # tangan produksi (R8 aktif). Jika kosong, APK rilis tetap unsigned.
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.keystore"
+        # (context `secrets` tidak boleh dipakai di step if: — lewat env.)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        if: env.KEYSTORE_BASE64 != ''
+        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
 
       - name: Build Release APK
         env:
