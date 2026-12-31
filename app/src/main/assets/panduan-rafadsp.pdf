@@ -1,0 +1,200 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Length 4146 >>
+stream
+BT /F2 26 Tf 1 0 0 1 52 786 Tm (RafaDSP 2.2.0) Tj ET
+BT /F2 17 Tf 1 0 0 1 52 752 Tm (BUKU PANDUAN PENGGUNA) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 722 Tm (Equalizer 30-Band - Dynamics Anti-Clip - FX & 8D Spatial - Preset - Analyzer) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 701 Tm (Buku panduan ini menjelaskan cara memakai aplikasi RafaDSP: mulai dari menyetel equalizer 30) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 686 Tm (band, memakai preset Horeg Rafa Audio dan Gler Rafa Audio, menjaga audio tetap aman dengan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 671 Tm (Dynamics Anti-Clip, sampai mengekspor profil .rafadsp dan mengaktifkan lisensi. Bacalah) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 656 Tm (berurutan bila baru pertama kali memakai, atau lompat langsung ke bab yang dibutuhkan.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 628 Tm (1. Sekilas RafaDSP) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 606 Tm (RafaDSP adalah pengolah audio output global untuk Android \(API 26 ke atas\). Suaranya) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 591 Tm (diproses lewat API native Android DynamicsProcessing pada sesi audio global, sehingga) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 576 Tm (efeknya berlaku untuk semua aplikasi pemutar musik/video, bukan hanya di dalam RafaDSP.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 556 Tm (- Aktifkan Master \(tombol ON di kanan atas\) agar DSP bekerja.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 538 Tm (- Service latar belakang menjaga DSP tetap aktif saat layar mati.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 520 Tm (- Izin aplikasi: RECORD_AUDIO untuk visualizer spektrum, POST_NOTIFICATIONS untuk) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 505 Tm (notifikasi kontrol.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 487 Tm (- Bila suara hilang, gunakan tombol Stop DSP di notifikasi, lalu nyalakan lagi Master.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 461 Tm (2. Rack EQUALIZER - Cara Setting EQ) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 439 Tm (Layar EQ berisi 30 fader ISO 1/3-oktaf dari 25 Hz sampai 20 kHz. Pengaturan pengguna) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 424 Tm (dipetakan ke 10 band perangkat keras DynamicsProcessing. Geser fader untuk mengubah gain) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 409 Tm (tiap band \(rentang -15 s.d. +15 dB, langkah 0,1 dB\). Ketuk dua kali \(double-tap\) pada satu) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 394 Tm (fader untuk mengembalikannya ke 0 dB. Tombol FLAT meratakan seluruh kurva. Mode FADER untuk) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 379 Tm (menggeser satu per satu; mode DRAW untuk menggambar kurva dengan menyeret jari.) Tj ET
+BT /F2 12 Tf 1 0 0 1 52 355 Tm (Fungsi tiap rentang frekuensi) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 337 Tm (- 25-60 Hz \(sub-bass\): fondasi dan getaran. Naikkan sedikit untuk sound system horeg;) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 322 Tm (berlebihan membuat speaker cepat lelah/clipping.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 304 Tm (- 63-125 Hz \(bass\): pukulan \(punch\) kick. Area utama preset Horeg Rafa Audio.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 286 Tm (- 160-500 Hz \(low-mid\): kehangatan nada. Berlebihan menumpuk dan terdengar keruh) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 271 Tm (\(muddy\).) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 253 Tm (- 630 Hz-2 kHz \(mid\): vokal dan instrumen utama. Jaga seimbang agar tidak menusuk.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 235 Tm (- 2,5-6 kHz \(presence\): kejernihan dan detail vokal. Area andalan preset Gler Rafa) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 220 Tm (Audio.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 202 Tm (- 8-20 kHz \(treble/air\): desis dan kilau. Sedikit saja; terlalu banyak terdengar) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 187 Tm (tajam/pedas.) Tj ET
+BT /F2 12 Tf 1 0 0 1 52 165 Tm (Pre-Amp dan headroom) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 147 Tm (Pre-Amp \(-15 s.d. +15 dB\) mengatur level sebelum EQ. Aturan praktis anti-pecah: bila banyak) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 132 Tm (fader dinaikkan di atas +3 dB, turunkan Pre-Amp seimbang \(preset Horeg memakai -6 dB, Gler) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 117 Tm (-5 dB\). Naikkan volume dari sumber/aplikasi pemutar, bukan dari menumpuk gain EQ.) Tj ET
+BT /F2 12 Tf 1 0 0 1 52 93 Tm (LED strip dan bypass) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 75 Tm (Tombol RESPON VISUAL menyalakan strip LED spektrum di sisi tiap fader \(membutuhkan izin) Tj ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Contents 3 0 R /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 4025 >>
+stream
+BT /F1 10.5 Tf 1 0 0 1 52 786 Tm (mikrofon\). Tombol EQ ON/OFF melakukan bypass EQ tanpa mengubah kurva yang disimpan - cocok) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 771 Tm (untuk membandingkan sebelum/sesudah secara cepat.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 743 Tm (3. Preset Bawaan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 721 Tm (- Horeg Rafa Audio: sub lembut, pukulan kuat di 63-125 Hz, bass boost + virtualizer 100.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 706 Tm (Cocok untuk speaker/bluetooth yang ingin bunyi besar dan nendang.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 688 Tm (- Gler Rafa Audio: sub ketat, presence 1-6 kHz terbuka, bass boost 60, virtualizer 180.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 673 Tm (Cocok untuk vokal jernih dan panggung lega.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 655 Tm (- Ketuk nama preset di rack PRESETS untuk langsung menerapkan. Preset buatan sendiri) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 640 Tm (disimpan dengan tombol SAVE setelah mengisi Nama preset.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 622 Tm (Saran mendengarkan: dengarkan lagu yang sama bergantian antara FLAT, Horeg, dan Gler pada) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 607 Tm (volume sedang. Pilih yang paling nyaman di telinga, lalu sesuaikan sedikit dengan fader.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 592 Tm (Telinga yang lelah akan terdengar salah menilai - istirahat sejenak sebelum menyimpulkan.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 564 Tm (4. Rack DYNAMICS - Anti-Clip) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 542 Tm (Dynamics menjaga puncak sinyal agar tidak clipping/distorsi. Nilai bawaan global \(berlaku di) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 527 Tm (semua preset\) adalah Multi-Band Compressor aktif \(threshold -14 dB, ratio 2,5:1, attack 5) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 512 Tm (ms, release 120 ms, knee 6 dB\) dan Limiter aktif \(ceiling -3 dB, ratio 12:1, attack 0,5 ms,) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 497 Tm (release 80 ms\). Tombol ANTI-CLIP hijau di rack Dynamics mengembalikan setelan aman ini kapan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 482 Tm (pun pengaturan diubah.) Tj ET
+BT /F2 12 Tf 1 0 0 1 52 458 Tm (Kapan perlu mengubah Dynamics?) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 440 Tm (- Suara pecah saat bass besar: turunkan Pre-Amp dulu, lalu periksa limiter masih ON dan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 425 Tm (ceiling tidak di atas -1 dB.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 407 Tm (- Suara terlalu tertekan/flat: naikkan threshold MBC sedikit \(mis. -10 dB\) atau turunkan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 392 Tm (ratio.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 374 Tm (- Punchy Dynamics: mode kompresi agresif opsional; aktifkan hanya bila tahu efeknya,) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 359 Tm (matikan bila suara terasa sesak.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 341 Tm (- Clip Guard \(opsional, default OFF\): menurunkan master otomatis maksimum 3 dB bila) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 326 Tm (terdeteksi puncak ekstrem.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 300 Tm (5. Rack FX) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 278 Tm (- Bass Boost \(0-1000\): menambah energi sub/bass. Mulai dari 60-180, naikkan perlahan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 263 Tm (sambil mendengarkan titik pecah.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 245 Tm (- Virtualizer / Stereo Widener \(0-1000\): melebarakan panggung stereo. Terlalu besar) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 230 Tm (membuat vokal tengah ikut melebar dan tipis.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 212 Tm (- Balance L/R: geser posisi suara kiri-kanan; kembalikan ke tengah untuk pemakaian) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 197 Tm (normal.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 179 Tm (- Master Volume: volume akhir setelah DSP \(-60 s.d. +12 dB\). Pakai untuk menyesuaikan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 164 Tm (kenyaringan antar preset.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 146 Tm (- 8D Spatial: efek berputar di kepala lewat headphone dengan kecepatan SLOW/NORM/FAST.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 131 Tm (Gunakan volume sedang dan matikan bila pusing.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 105 Tm (6. Rack PRESETS) Tj ET
+BT /F2 12 Tf 1 0 0 1 52 79 Tm (A/B Compare dan Morph) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 4183 >>
+stream
+BT /F1 10.5 Tf 1 0 0 1 52 786 Tm (Tombol SET A / SET B menyimpan konfigurasi saat ini ke slot A/B. REC A / REC B memanggilnya) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 771 Tm (kembali. Mode MORPH 300ms beralih halus tanpa bunyi klik; mode INSTANT langsung berganti.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 756 Tm (Berguna untuk membandingkan dua kurva pada lagu yang sama.) Tj ET
+BT /F2 12 Tf 1 0 0 1 52 732 Tm (Device Profile) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 714 Tm (Profil per jenis perangkat output \(Speaker, Wired Headset, Bluetooth\) menyimpan setelan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 699 Tm (khusus tiap perangkat. SAVE TO THIS DEVICE menyimpan kurva aktif ke profil perangkat yang) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 684 Tm (sedang dipakai; LOAD memanggilnya. Dengan AUTO ON, profil berganti otomatis mengikuti) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 669 Tm (perangkat keluar/terhubung.) Tj ET
+BT /F2 12 Tf 1 0 0 1 52 645 Tm (Ekspor / Impor profil .rafadsp) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 627 Tm (- EXPORT: menyimpan seluruh konfigurasi \(EQ, MBC, Limiter, FX, Master Volume\) sebagai) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 612 Tm (berkas .rafadsp \(format JSON\) lewat dialog simpan Android.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 594 Tm (- IMPORT: membuka berkas .rafadsp, langsung menerapkan isinya, dan menambahkannya) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 579 Tm (sebagai preset USER.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 561 Tm (- Berkas .rafadsp aman dibagikan untuk memindahkan setting antar ponsel.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 535 Tm (7. Rack ANALYZER) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 513 Tm (Spektrum real-time 180 bar \(90 bar pada mode ECO\) dari Visualizer global. Overlay kurva EQ) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 498 Tm (menunjukkan bentuk kurva 30 band terhadap garis referensi 0 dB. Sentuh/geser pada grafik) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 483 Tm (untuk membaca frekuensi, dB spektrum, dan gain EQ pada posisi tersebut. Indikator frekuensi) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 468 Tm (dominan dan Peak Hold membantu melihat band mana yang sedang paling kuat. Mode ECO menghemat) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 453 Tm (baterai dengan mematikan LED strip fader dan memangkas grafik.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 425 Tm (8. Notifikasi Kontrol Cepat) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 403 Tm (- Bypass EQ / Master ON: mematikan/menyalakan seluruh DSP satu ketuk tanpa membuka) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 388 Tm (aplikasi. Label berubah mengikuti status.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 370 Tm (- Stop DSP: mematikan engine dan menghentikan service.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 352 Tm (- Horeg / Gler: langsung menerapkan preset bawaan dari panel notifikasi.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 326 Tm (9. Aktivasi Lisensi dan Donasi) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 304 Tm (Status awal aplikasi adalah masa trial. Label di header bertuliskan AKTIVASI selama) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 289 Tm (trial/habis, dan berubah menjadi AKTIF setelah lisensi diaktifkan. Aktivasi sepenuhnya) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 274 Tm (offline: hubungi admin WhatsApp +6287812412047 \(atau melalui tombol CHAT WA di dialog) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 259 Tm (aktivasi\) untuk mendapatkan kode sesuai kode perangkat di dialog. Dukung pengembangan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 244 Tm (aplikasi dengan DONASI by DANA atau QRis melalui kode QR RAFA_mart yang tampil di dialog) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 229 Tm (yang sama.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 201 Tm (10. Pemecahan Masalah) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 179 Tm (- Tidak ada suara sama sekali: pastikan Master ON, izin notifikasi diberikan, dan coba) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 164 Tm (Stop DSP lalu nyalakan lagi.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 146 Tm (- Suara pecah/sember: turunkan Pre-Amp, tekan ANTI-CLIP, turunkan Bass Boost, hindari) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 131 Tm (menumpuk banyak fader di atas +6 dB.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 113 Tm (- Spektrum kosong: izinkan RECORD_AUDIO saat diminta, lalu buka/kembali ke rack EQ atau) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 98 Tm (ANALYZER.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 80 Tm (- Bluetooth terasa tertunda: itu karakteristik jalur Bluetooth; gunakan mode wired untuk) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 1559 >>
+stream
+BT /F1 10.5 Tf 1 0 0 1 52 786 Tm (referensi paling akurat.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 768 Tm (- Kurva berubah sendiri saat ganti perangkat: periksa AUTO device profile, atau matikan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 753 Tm (bila ingin satu kurva untuk semua perangkat.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 735 Tm (- Aplikasi tertutup sistem saat lama tidak dibuka: buka kembali RafaDSP; service akan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 720 Tm (hidup lagi dan konfigurasi terakhir dipulihkan.) Tj ET
+BT /F2 15 Tf 1 0 0 1 52 694 Tm (11. Resep Cepat Memulai) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 672 Tm (- Speaker / sound system besar: preset Horeg Rafa Audio, Pre-Amp -6 dB, Bass Boost) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 657 Tm (naikkan perlahan sampai nyaman, ANTI-CLIP aktif.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 639 Tm (- Headphone untuk vokal: preset Gler Rafa Audio, Virtualizer sekitar 180, 8D dicoba pada) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 624 Tm (kecepatan NORM.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 606 Tm (- Mendengarkan lama tanpa lelah: kurva mendekati FLAT dengan bass +2 s.d. +4 dB dan) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 591 Tm (presence +1 s.d. +2 dB saja.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 573 Tm (- A/B-kan dua resep di atas pada lagu favorit, simpan yang menang sebagai preset) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 558 Tm (sendiri, lalu EXPORT .rafadsp sebagai cadangan.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 540 Tm (Selamat mendengarkan. Dengarkan pada volume wajar - kuping yang sehat lebih lama menikmati) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 52 525 Tm (musik. - Rafa Audio) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Contents 9 0 R /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> >>
+endobj
+11 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+endobj
+12 0 obj
+<< /Type /Catalog /Pages 11 0 R >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000009 00000 n 
+0000000106 00000 n 
+0000000208 00000 n 
+0000004406 00000 n 
+0000004543 00000 n 
+0000008620 00000 n 
+0000008757 00000 n 
+0000012992 00000 n 
+0000013129 00000 n 
+0000014740 00000 n 
+0000014878 00000 n 
+0000014955 00000 n 
+trailer
+<< /Size 13 /Root 12 0 R >>
+startxref
+15006
+%%EOF

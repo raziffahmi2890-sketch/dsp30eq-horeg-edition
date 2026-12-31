@@ -224,6 +224,12 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 compact = compact,
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             )
+
+                            RackId.GUIDE -> Rack6PanduanScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
                         }
                     }
                 }

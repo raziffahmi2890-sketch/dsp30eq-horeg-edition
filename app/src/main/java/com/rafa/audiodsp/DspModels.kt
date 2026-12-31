@@ -41,7 +41,8 @@ enum class RackId(val index: Int, val title: String, val subtitle: String) {
     DYNAMICS(2, "DYNAMICS", "MBC & LIMITER"),
     FX(3, "FX", "BASS BOOST & STEREO"),
     PRESETS(4, "PRESETS", "LIBRARY & DEVICE PROFILE"),
-    ANALYZER(5, "ANALYZER", "SPECTRUM & OUTPUT")
+    ANALYZER(5, "ANALYZER", "SPECTRUM & OUTPUT"),
+    GUIDE(6, "PANDUAN", "BUKU PANDUAN PDF")
 }
 
 enum class DeviceProfileType(val label: String, val shortLabel: String) {
