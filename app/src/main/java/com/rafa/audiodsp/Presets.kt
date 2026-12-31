@@ -34,6 +34,7 @@ data class EqPreset(
 object EqPresets {
     const val BAND_COUNT = Frequencies.BAND_COUNT
     const val HOREG_ID = "builtin:horeg"
+    const val GLER_ID = "builtin:gler"
 
     private fun preset(
         id: String,
@@ -71,7 +72,18 @@ object EqPresets {
         virtualizer = 100f
     )
 
-    val builtIn: List<EqPreset> = listOf(horeg)
+    /** Gler Rafa Audio: sub ketat, vokal/open presence 1–6 kHz, stereo lega & aman. */
+    val gler: EqPreset = preset(
+        "gler", "Gler Rafa Audio",
+        0.5f, 1f, 1.5f, 2f, 2.5f, 2.5f, 2f, 1.5f, 1f, 0.5f,
+        0f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 2.5f, 2f,
+        1.5f, 1.5f, 1.5f, 1f, 0.5f, 0.5f, 0f, -0.5f, -0.5f, -1f,
+        preampDb = -5f,
+        bassBoost = 60f,
+        virtualizer = 180f
+    )
+
+    val builtIn: List<EqPreset> = listOf(horeg, gler)
 }
 
 /** Serialisasi konfigurasi lengkap (EQ, MBC, Limiter, FX) ke JSON untuk SAF. */
