@@ -28,6 +28,7 @@ class DspForegroundService : Service() {
             val presetId = intent.getStringExtra(EXTRA_PRESET_ID)
             val library = EqPresets.builtIn + PresetRepository(this).loadUserPresets()
             val preset = library.firstOrNull { it.id == presetId }?.sanitized()
+            android.util.Log.i("RafaDSP", "ACTION_APPLY_PRESET id=$presetId found=${preset != null} library=${library.size}")
             if (preset != null) {
                 val engine = DspAudioEngine.getInstance()
                 val base = engine.settingsSnapshot()
@@ -105,7 +106,7 @@ class DspForegroundService : Service() {
         private const val ACTION_STOP = "com.rafa.audiodsp.ACTION_STOP_DSP"
         private const val ACTION_APPLY_PRESET = "com.rafa.audiodsp.ACTION_APPLY_PRESET"
         private const val EXTRA_PRESET_ID = "preset_id"
-        private val QUICK_PRESETS = listOf("builtin:flat" to "Flat", "horeg" to "Horeg")
+        internal val QUICK_PRESETS = listOf(EqPresets.FLAT_ID to "Flat", "builtin:horeg" to "Horeg")
 
         fun start(context: Context) {
             val intent = Intent(context, DspForegroundService::class.java)

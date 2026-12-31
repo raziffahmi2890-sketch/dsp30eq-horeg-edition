@@ -120,6 +120,14 @@ class DspLogicTest {
     }
 
     @Test
+    fun quickPresetIds_tersedia_di_library() {
+        val ids = EqPresets.builtIn.map { it.id }.toSet()
+        DspForegroundService.QUICK_PRESETS.forEach { (id, _) ->
+            assertTrue("Quick preset id tidak ditemukan: $id", ids.contains(id))
+        }
+    }
+
+    @Test
     fun updateChecker_isNewerVersion_hanya_signal_rilis_lebih_baru() {
         assertTrue(UpdateChecker.isNewerVersion("v2.1.0", "2.0.0", 2))
         assertTrue(UpdateChecker.isNewerVersion("2.0.1", "2.0.0", 2))

@@ -177,6 +177,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     /** Menyelaraskan UiState dengan pengaturan engine setelah aksi notifikasi. */
     fun refreshFromEngine() {
         val s = engine.settingsSnapshot()
+        android.util.Log.i("RafaDSP", "refreshFromEngine bass=${s.fx.bassBoost} wide=${s.fx.virtualizer} master=${s.masterVolumeDb}")
         _uiState.update {
             it.copy(
                 eqGains = s.eq.gains,
