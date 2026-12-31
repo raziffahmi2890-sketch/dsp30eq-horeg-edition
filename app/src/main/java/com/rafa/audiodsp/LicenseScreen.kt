@@ -139,7 +139,7 @@ private fun LicenseActivationCard(
     }
 
     fun openWhatsApp() {
-        val message = "Halo $CREATOR_NAME, saya mau aktivasi RafaDSP 2.0. Kode perangkat: ${state.deviceCode}"
+        val message = "Halo $CREATOR_NAME, saya mau aktivasi RafaDSP 2.0 (DONASI by DANA atau QRis). Kode perangkat: ${state.deviceCode}"
         val url = "https://wa.me/$WHATSAPP_DIGITS?text=${Uri.encode(message)}"
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
@@ -313,15 +313,16 @@ private fun LicenseActivationCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Dibuat oleh $CREATOR_NAME  •  Kirim kode perangkat untuk aktivasi",
-                    color = ConsolePalette.TextMuted,
-                    fontSize = 7.sp,
+                    "Silahkan DONASI by DANA atau QRis",
+                    color = ConsolePalette.Gold,
+                    fontSize = 7.5.sp,
                     fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false
                 )
                 Text(
-                    "WhatsApp: $WHATSAPP_NUMBER",
+                    "Hubungi admin WA $WHATSAPP_NUMBER",
                     color = ConsolePalette.Green,
                     fontSize = 8.sp,
                     fontFamily = FontFamily.Monospace,
