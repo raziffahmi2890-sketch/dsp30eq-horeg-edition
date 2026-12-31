@@ -75,6 +75,9 @@ jobs:
     # Hanya publikasikan rilis otomatis dari CI jika variabel CI_RELEASE_ENABLED=true
     # (setelah secret signing & LICENSE_SALT diisi), agar rilis lokal bertanda tangan tidak tertimpa.
     if: startsWith(github.ref, 'refs/tags/v') && vars.CI_RELEASE_ENABLED == 'true'
+    # Diperlukan agar GITHUB_TOKEN boleh membuat Release & mengunggah aset.
+    permissions:
+      contents: write
 
     steps:
       - name: Download Built Artifacts
