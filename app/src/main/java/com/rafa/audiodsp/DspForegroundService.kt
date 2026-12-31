@@ -53,6 +53,12 @@ class DspForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_TOGGLE_MASTER) {
+            val engine = DspAudioEngine.getInstance()
+            engine.setEnabled(!engine.state.value.isEnabled)
+            updateNotification(this)
+            return START_STICKY
+        }
 
         val engine = DspAudioEngine.getInstance()
         if (!engine.state.value.initialized) {
@@ -105,6 +111,7 @@ class DspForegroundService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_STOP = "com.rafa.audiodsp.ACTION_STOP_DSP"
         private const val ACTION_APPLY_PRESET = "com.rafa.audiodsp.ACTION_APPLY_PRESET"
+        private const val ACTION_TOGGLE_MASTER = "com.rafa.audiodsp.ACTION_TOGGLE_MASTER"
         private const val EXTRA_PRESET_ID = "preset_id"
         internal val QUICK_PRESETS = listOf(EqPresets.HOREG_ID to "Horeg", EqPresets.GLER_ID to "Gler")
 
@@ -136,6 +143,17 @@ class DspForegroundService : Service() {
             dspAllowed: Boolean,
             dspEnabled: Boolean
         ): Notification {
+            val toggleIntent = Intent(context, DspForegroundService::class.java).apply {
+                action = ACTION_TOGGLE_MASTER
+            }
+            val togglePendingIntent = PendingIntent.getService(
+                context,
+                1,
+                toggleIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val toggleLabel = if (dspEnabled) "Bypass EQ" else "Master ON"
+            val toggleIcon = if (dspEnabled) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
             val stopIntent = Intent(context, DspForegroundService::class.java).apply {
                 action = ACTION_STOP
             }
@@ -156,6 +174,7 @@ class DspForegroundService : Service() {
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setOngoing(true)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .addAction(toggleIcon, toggleLabel, togglePendingIntent)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop DSP", stopPendingIntent)
             QUICK_PRESETS.forEachIndexed { index, (presetId, label) ->
                 val presetIntent = Intent(context, DspForegroundService::class.java).apply {
