@@ -81,14 +81,16 @@ class DspLogicTest {
     }
 
     @Test
-    fun licenseMac_cocok_dengan_generator_salt_produksi() {
+    fun licenseMac_cocok_dengan_salt_debug_fallback() {
+        // local.properties (salt produksi) tidak di-commit, jadi di sini
+        // BuildConfig.LICENSE_SALT bernilai fallback debug.
         val deviceCode = "A1B2-C3D4"
         val epochDay = java.time.LocalDate.of(2027, 12, 31).toEpochDay()
         val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply {
             init(javax.crypto.spec.SecretKeySpec(BuildConfig.LICENSE_SALT.toByteArray(Charsets.UTF_8), "HmacSHA256"))
         }.doFinal("$deviceCode|$epochDay".toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02X".format(it) }.take(8)
-        assertEquals("EB829DD7", mac)
+        assertEquals("B90099F6", mac)
     }
 
     @Test

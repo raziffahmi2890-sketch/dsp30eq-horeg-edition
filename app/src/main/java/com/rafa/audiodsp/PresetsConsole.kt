@@ -46,7 +46,7 @@ fun Rack4PresetScreen(
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        ActivityResultContracts.CreateDocument("application/*")
     ) { uri ->
         if (uri != null) {
             val json = pendingExportJson ?: viewModel.exportConfigJson()
@@ -290,7 +290,7 @@ fun Rack4PresetScreen(
                                 .ifEmpty { "rafadsp-config" }
                                 .replace(Regex("[^A-Za-z0-9._-]+"), "_")
                             pendingExportJson = viewModel.exportConfigJson()
-                            createDocumentLauncher.launch("$name.json")
+                            createDocumentLauncher.launch("$name.rafadsp")
                         },
                         modifier = Modifier.weight(1f).height(24.dp)
                     )
