@@ -124,7 +124,7 @@ class DspLogicTest {
         assertEquals(1, EqPresets.builtIn.size)
         val p = EqPresets.builtIn.first()
         assertEquals(EqPresets.HOREG_ID, p.id)
-        assertEquals("Horeg", p.name)
+        assertEquals("Horeg Rafa Audio", p.name)
         assertEquals(30, p.gains.size)
         assertTrue("Sub-bass tidak boleh over", p.gains.take(10).maxOrNull()!! <= 5f)
         assertTrue("Preamp harus memberi headroom", p.preampDb <= -6f)
