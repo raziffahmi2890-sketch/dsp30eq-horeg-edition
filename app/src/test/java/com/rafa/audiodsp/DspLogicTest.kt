@@ -122,9 +122,13 @@ class DspLogicTest {
     @Test
     fun builtIn_hanya_berisi_horeg() {
         assertEquals(1, EqPresets.builtIn.size)
-        assertEquals(EqPresets.HOREG_ID, EqPresets.builtIn.first().id)
-        assertEquals("Horeg", EqPresets.builtIn.first().name)
-        assertEquals(30, EqPresets.builtIn.first().gains.size)
+        val p = EqPresets.builtIn.first()
+        assertEquals(EqPresets.HOREG_ID, p.id)
+        assertEquals("Horeg", p.name)
+        assertEquals(30, p.gains.size)
+        assertTrue("Sub-bass tidak boleh over", p.gains.take(10).maxOrNull()!! <= 5f)
+        assertTrue("Preamp harus memberi headroom", p.preampDb <= -6f)
+        assertTrue("BassBoost tidak boleh tumpang tindih dengan EQ bass", p.bassBoost <= 150f)
     }
 
     @Test

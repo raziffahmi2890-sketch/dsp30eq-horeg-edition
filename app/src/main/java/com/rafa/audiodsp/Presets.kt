@@ -60,14 +60,15 @@ object EqPresets {
 
     fun flatGains(): List<Float> = List(BAND_COUNT) { 0f }
 
+    /** Horeg empuk & bersih: sub-bass dibatasi, mid tidak dicekik, headroom aman. */
     val horeg: EqPreset = preset(
         "horeg", "Horeg",
-        8.5f, 9.5f, 10f, 9.5f, 8f, 6.5f, 5f, 3f, 1f, -1f,
-        -2.5f, -3f, -2.5f, -1.5f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f,
-        2.5f, 3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 5f, 4f, 3f,
-        preampDb = -4f,
-        bassBoost = 350f,
-        virtualizer = 150f
+        2f, 3f, 4f, 4.5f, 4f, 3f, 2f, 1f, 0.5f, 0f,
+        -0.5f, -1f, -0.5f, 0f, 0.5f, 1f, 1.5f, 1.5f, 1.5f, 1.5f,
+        1f, 1f, 1f, 0.5f, 0.5f, 0f, 0f, -0.5f, -0.5f, -1f,
+        preampDb = -6f,
+        bassBoost = 120f,
+        virtualizer = 100f
     )
 
     val builtIn: List<EqPreset> = listOf(horeg)
