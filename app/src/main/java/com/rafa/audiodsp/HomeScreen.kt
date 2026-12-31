@@ -230,6 +230,12 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 viewModel = viewModel,
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             )
+
+                            RackId.SETTINGS -> Rack7SettingsScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
                         }
                     }
                 }

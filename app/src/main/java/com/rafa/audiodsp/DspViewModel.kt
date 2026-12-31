@@ -52,7 +52,8 @@ data class UiState(
     val abMorph: Boolean = true,
     val batterySaverEnabled: Boolean = false,
     val spatial8dEnabled: Boolean = false,
-    val spatial8dSpeedHz: Float = 0.18f
+    val spatial8dSpeedHz: Float = 0.18f,
+    val floatingControllerEnabled: Boolean = false
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
