@@ -128,8 +128,7 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                     val compact = maxWidth < 720.dp
                     val licenseLabel = when (state.license.status) {
                         LicenseStatus.ACTIVE -> "AKTIF"
-                        LicenseStatus.TRIAL -> "${state.license.trialDaysLeft}H"
-                        LicenseStatus.EXPIRED -> "LOCK"
+                        LicenseStatus.TRIAL, LicenseStatus.EXPIRED -> "AKTIVASI"
                     }
                     val licenseAccent = when (state.license.status) {
                         LicenseStatus.ACTIVE -> ConsolePalette.Green
