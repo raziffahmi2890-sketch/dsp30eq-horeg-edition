@@ -100,6 +100,36 @@ class DspLogicTest {
     }
 
     @Test
+    fun configJson_encode_decode_roundTrip() {
+        val settings = DspSettings(
+            eq = EqSettings(gains = List(30) { it.toFloat() - 10f }, preampDb = 2.5f, bypass = false),
+            mbc = MbcSettings(),
+            limiter = LimiterSettings(),
+            fx = FxSettings(bassBoost = 120f, virtualizer = 80f, balance = -10f),
+            masterVolumeDb = -3f,
+            punchyDynamics = PunchyDynamicsSettings()
+        ).sanitized()
+        val raw = ConfigJson.encode("  Horeg Test  ", settings)
+        val decoded = ConfigJson.decode(raw)
+        assertEquals("Horeg Test", decoded?.name)
+        assertEquals(settings.eq.gains, decoded?.settings?.eq?.gains)
+        assertEquals(2.5f, decoded?.settings?.eq?.preampDb ?: 0f, 0.0001f)
+        assertEquals(-3f, decoded?.settings?.masterVolumeDb ?: 0f, 0.0001f)
+        assertEquals(120f, decoded?.settings?.fx?.bassBoost ?: 0f, 0.0001f)
+        assertEquals(null, ConfigJson.decode("{invalid"))
+    }
+
+    @Test
+    fun updateChecker_isNewerVersion_hanya_signal_rilis_lebih_baru() {
+        assertTrue(UpdateChecker.isNewerVersion("v2.1.0", "2.0.0", 2))
+        assertTrue(UpdateChecker.isNewerVersion("2.0.1", "2.0.0", 2))
+        assertTrue(UpdateChecker.isNewerVersion("3", "2.0.0", 2))
+        assertFalse(UpdateChecker.isNewerVersion("v2.0.0", "2.0.0", 2))
+        assertFalse(UpdateChecker.isNewerVersion("v1.9.9", "2.0.0", 2))
+        assertFalse(UpdateChecker.isNewerVersion("", "2.0.0", 2))
+    }
+
+    @Test
     fun spatialLfoPan_berputar_penuh_L_ke_R() {
         assertEquals(0f, spatialLfoPan(0f, 0.2f), 0.001f)
         assertEquals(100f, spatialLfoPan(1.25f, 0.2f), 0.001f) // kuarter periode => kanan penuh
