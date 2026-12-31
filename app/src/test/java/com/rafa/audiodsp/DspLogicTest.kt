@@ -88,6 +88,18 @@ class DspLogicTest {
     }
 
     @Test
+    fun dynamicsAntiClip_aktif_di_semua_preset() {
+        val limiter = LimiterSettings().sanitized()
+        val mbc = MbcSettings().sanitized()
+        assertTrue(limiter.enabled)
+        assertTrue(limiter.thresholdDb <= -3f)
+        assertTrue(limiter.ratio >= 10f)
+        assertTrue(limiter.attackMs <= 1f)
+        assertTrue(mbc.enabled)
+        assertTrue(mbc.thresholdDb <= -12f)
+    }
+
+    @Test
     fun spatialLfoPan_berputar_penuh_L_ke_R() {
         assertEquals(0f, spatialLfoPan(0f, 0.2f), 0.001f)
         assertEquals(100f, spatialLfoPan(1.25f, 0.2f), 0.001f) // kuarter periode => kanan penuh

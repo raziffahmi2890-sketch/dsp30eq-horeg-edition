@@ -293,6 +293,21 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(clipGuardEnabled = enabled) }
     }
 
+    /** Terapkan setingan Dynamics anti-clip global (berlaku untuk semua preset). */
+    fun resetDynamicsAntiClip() {
+        _uiState.update {
+            it.copy(
+                mbc = MbcSettings(),
+                limiter = LimiterSettings(),
+                punchyDynamics = it.punchyDynamics.copy(
+                    limiter = PunchyDynamicsSettings.defaultLimiter()
+                ).sanitized()
+            )
+        }
+        scheduleApply(immediate = true)
+        reportStatus("Dynamics anti-clip diterapkan ke semua preset", isError = false)
+    }
+
     fun setBatterySaverEnabled(enabled: Boolean) {
         _uiState.update { it.copy(batterySaverEnabled = enabled) }
     }

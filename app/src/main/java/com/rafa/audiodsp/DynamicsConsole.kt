@@ -76,6 +76,7 @@ fun Rack2DynamicsScreen(
     onUpdatePunchy: ((PunchyDynamicsSettings) -> PunchyDynamicsSettings) -> Unit,
     onToggleClipGuard: () -> Unit = {},
     onToggleBatterySaver: () -> Unit = {},
+    onResetDynamicsAntiClip: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val mbc = state.mbc
@@ -131,12 +132,11 @@ fun Rack2DynamicsScreen(
                 )
                 ConsoleStatusChip("MBC ${if (state.output.mbcAvailable) "HW" else "N/A"}", state.output.mbcAvailable, ConsolePalette.Cyan)
                 ConsoleStatusChip("LIM ${if (state.output.limiterAvailable) "HW" else "N/A"}", state.output.limiterAvailable, ConsolePalette.Pink)
-                Text(
-                    "SESSION 0 • L/R",
-                    color = ConsolePalette.TextDim,
-                    fontSize = 6.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1
+                ConsoleActionButton(
+                    text = "ANTI-CLIP",
+                    accent = ConsolePalette.Green,
+                    onClick = onResetDynamicsAntiClip,
+                    modifier = Modifier.height(22.dp)
                 )
             }
         }
