@@ -2,6 +2,8 @@ package com.rafa.audiodsp
 
 import android.Manifest
 import android.app.Application
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -651,6 +653,16 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         repository.lastSelectedPresetId = preset.id
         scheduleApply(immediate = true)
         return true
+    }
+
+    fun toggleFloatingController(context: Context) {
+        val newState = !_uiState.value.floatingControllerEnabled
+        if (newState) {
+            context.startService(Intent(context, FloatingOverlayService::class.java))
+        } else {
+            context.stopService(Intent(context, FloatingOverlayService::class.java))
+        }
+        _uiState.update { it.copy(floatingControllerEnabled = newState) }
     }
 
     fun reportStatus(message: String, isError: Boolean) {

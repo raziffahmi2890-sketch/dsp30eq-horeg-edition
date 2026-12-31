@@ -1,5 +1,7 @@
 package com.rafa.audiodsp
 
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +23,7 @@ fun Rack7SettingsScreen(
     viewModel: DspViewModel,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -77,7 +80,9 @@ fun Rack7SettingsScreen(
                         text = if (state.floatingControllerEnabled) "ON" else "OFF",
                         active = state.floatingControllerEnabled,
                         accent = ConsolePalette.Cyan,
-                        onClick = { /* TODO: Implementasi logika toggle overlay nanti */ }
+                        onClick = { 
+                            viewModel.toggleFloatingController(context)
+                        }
                     )
                 }
             }
