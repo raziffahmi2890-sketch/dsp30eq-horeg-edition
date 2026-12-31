@@ -1,8 +1,8 @@
-# RafaDSP 2.1.0 — Global Audio Processor for Android
+# RafaDSP 2.2.0 — Global Audio Processor for Android
 
 ![RafaDSP Logo](app/src/main/res/mipmap-xxxhdpi/ic_launcher.png)
 
-**RafaDSP 2.1.0** adalah aplikasi pemroses audio output global untuk Android (API 26–34) dengan antarmuka konsol pro-audio gelap, engine DSP real-time berbasis API native `DynamicsProcessing`, dan visualisasi spektrum *DAW-grade*.
+**RafaDSP 2.2.0** adalah aplikasi pemroses audio output global untuk Android (API 26–34) dengan antarmuka konsol pro-audio gelap, engine DSP real-time berbasis API native `DynamicsProcessing`, dan visualisasi spektrum *DAW-grade*.
 
 ---
 
@@ -26,7 +26,7 @@
 4. **Preset & A/B Compare**
    - Preset bawaan: **`Horeg Rafa Audio`** (empuk & nendang di 80–100 Hz) dan **`Gler Rafa Audio`** (sub ketat, presence 1–6 kHz terbuka), serta preset kustom pengguna.
    - **A/B Compare + Morph 300 ms** (`SET A/B`, `REC A/B`, `MORPH/INSTANT`) untuk membandingkan dua konfigurasi tanpa *click*.
-   - Ekspor/impor konfigurasi JSON melalui Android Share Sheet.
+   - Ekspor/impor profil **`.rafadsp`** (JSON) melalui Storage Access Framework.
 
 5. **Real-Time Spectrum Analyzer (180 bar)**
    - 180 bar rapat (90 bar pada **mode ECO**), interpolasi smoothstep, batching `Path` 16 bucket warna tidak merata untuk gradasi halus & performa ~60 fps.
@@ -34,7 +34,7 @@
 
 6. **Foreground Service & Kontrol Cepat**
    - Service `START_STICKY` bertipe `mediaPlayback` menjaga DSP tetap aktif di latar belakang.
-   - Aksi notifikasi: **`Stop DSP`**, **`Horeg`**, **`Gler`**; sinkronisasi otomatis dengan UI.
+   - Aksi notifikasi: **`Bypass EQ`/`Master ON`** (toggle master satu ketuk), **`Stop DSP`**, **`Horeg`**, **`Gler`**; sinkronisasi otomatis dengan UI.
    - Mode **ECO** menonaktifkan LED strip & memangkas spectrum menjadi 90 bar.
 
 7. **Lisensi Offline, Donasi & Auto-Update**
@@ -51,7 +51,7 @@
 - **Arsitektur**: MVVM + Unidirectional Data Flow (`StateFlow<UiState>`)
 - **Audio Core**: `android.media.audiofx.DynamicsProcessing`, `Visualizer(0)`
 - **Build**: Gradle 8.6, Android Gradle Plugin 8.3.0, R8 untuk rilis bertanda tangan
-- **Versi**: `versionCode = 3`, `versionName = "2.1.0"`
+- **Versi**: `versionCode = 4`, `versionName = "2.2.0"`
 
 ---
 
