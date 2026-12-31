@@ -33,7 +33,7 @@ data class EqPreset(
 /** Preset bawaan untuk 30 band ISO 1/3-oktaf. */
 object EqPresets {
     const val BAND_COUNT = Frequencies.BAND_COUNT
-    const val FLAT_ID = "builtin:flat"
+    const val HOREG_ID = "builtin:horeg"
 
     private fun preset(
         id: String,
@@ -60,73 +60,17 @@ object EqPresets {
 
     fun flatGains(): List<Float> = List(BAND_COUNT) { 0f }
 
-    val flat: EqPreset = preset(
-        "flat", "Flat",
-        0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f,
-        0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f,
-        0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f
+    val horeg: EqPreset = preset(
+        "horeg", "Horeg",
+        8.5f, 9.5f, 10f, 9.5f, 8f, 6.5f, 5f, 3f, 1f, -1f,
+        -2.5f, -3f, -2.5f, -1.5f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f,
+        2.5f, 3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 5f, 4f, 3f,
+        preampDb = -4f,
+        bassBoost = 350f,
+        virtualizer = 150f
     )
 
-    val builtIn: List<EqPreset> = listOf(
-        flat,
-        preset(
-            "bass_boost", "Bass Boost",
-            8f, 8f, 7.5f, 7f, 6.5f, 6f, 5f, 4.5f, 4f, 3.5f,
-            3f, 2.5f, 2f, 1.5f, 1f, 0.5f, 0f, 0f, 0f, 0f,
-            0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f
-        ),
-        preset(
-            "horeg", "Horeg",
-            8.5f, 9.5f, 10f, 9.5f, 8f, 6.5f, 5f, 3f, 1f, -1f,
-            -2.5f, -3f, -2.5f, -1.5f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f,
-            2.5f, 3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 5f, 4f, 3f,
-            preampDb = -4f,
-            bassBoost = 350f,
-            virtualizer = 150f
-        ),
-        preset(
-            "horeg_dangdut", "Horeg Dangdut",
-            7f, 8f, 8.5f, 8.5f, 8f, 7.5f, 6.5f, 5f, 2.5f, 0f,
-            -2f, -2.5f, -2f, -1f, 0f, 1f, 2f, 2.5f, 3f, 3.5f,
-            3.5f, 3.5f, 3f, 3f, 3.5f, 4f, 4f, 3.5f, 2.5f, 2f,
-            preampDb = -4f,
-            bassBoost = 300f,
-            virtualizer = 120f
-        ),
-        preset(
-            "horeg_karnaval", "Horeg Karnaval",
-            10.5f, 11.5f, 12f, 11.5f, 10f, 8f, 6f, 3.5f, 0.5f, -2f,
-            -3.5f, -4f, -3.5f, -2.5f, -1.5f, -0.5f, 0.5f, 1f, 1.5f, 2.5f,
-            3.5f, 4.5f, 5f, 5.5f, 6f, 6.5f, 6.5f, 5.5f, 4.5f, 3.5f,
-            preampDb = -5.5f,
-            bassBoost = 500f,
-            virtualizer = 220f
-        ),
-        preset(
-            "vocal", "Vocal",
-            -2f, -2f, -1.5f, -1f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f,
-            2.5f, 3f, 3.5f, 4f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f,
-            1f, 0.5f, 0f, -0.5f, -1f, -1f, -1.5f, -2f, -2f, -2f
-        ),
-        preset(
-            "rock", "Rock",
-            5f, 4.5f, 4f, 3.5f, 3f, 2.5f, 2f, 1f, 0f, -1f,
-            -1.5f, -1f, 0f, 1f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f,
-            4f, 4.5f, 4.5f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f, 1f
-        ),
-        preset(
-            "jazz", "Jazz",
-            2.5f, 2.5f, 2f, 1.5f, 1.5f, 1f, 0.5f, 0f, -0.5f, -1f,
-            -1f, -0.5f, 0f, 0.5f, 0.5f, 1f, 1f, 1.5f, 1.5f, 2f,
-            1.5f, 1f, 1.5f, 1.5f, 2f, 2f, 2f, 1.5f, 1.5f, 1f
-        ),
-        preset(
-            "hi_res", "Hi-Res",
-            1.5f, 1.5f, 1f, 0.5f, 0f, 0f, 0f, -0.5f, -0.5f, 0f,
-            0f, 0.5f, 0.5f, 1f, 1f, 1.5f, 1.5f, 2f, 2f, 2.5f,
-            2.5f, 3f, 3f, 3.5f, 3.5f, 4f, 4f, 4.5f, 4.5f, 3f
-        )
-    )
+    val builtIn: List<EqPreset> = listOf(horeg)
 }
 
 /** Serialisasi konfigurasi lengkap (EQ, MBC, Limiter, FX) ke JSON untuk SAF. */

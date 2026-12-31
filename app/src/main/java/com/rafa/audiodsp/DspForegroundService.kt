@@ -106,7 +106,7 @@ class DspForegroundService : Service() {
         private const val ACTION_STOP = "com.rafa.audiodsp.ACTION_STOP_DSP"
         private const val ACTION_APPLY_PRESET = "com.rafa.audiodsp.ACTION_APPLY_PRESET"
         private const val EXTRA_PRESET_ID = "preset_id"
-        internal val QUICK_PRESETS = listOf(EqPresets.FLAT_ID to "Flat", "builtin:horeg" to "Horeg")
+        internal val QUICK_PRESETS = listOf(EqPresets.HOREG_ID to "Horeg")
 
         fun start(context: Context) {
             val intent = Intent(context, DspForegroundService::class.java)

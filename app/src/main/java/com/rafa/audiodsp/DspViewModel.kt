@@ -30,7 +30,7 @@ data class UiState(
     val punchyDynamics: PunchyDynamicsSettings = PunchyDynamicsSettings(),
     val fx: FxSettings = FxSettings(),
     val presets: List<EqPreset> = EqPresets.builtIn,
-    val selectedPresetId: String = EqPresets.FLAT_ID,
+    val selectedPresetId: String = EqPresets.HOREG_ID,
     val presetName: String = "",
     val statusMessage: String? = null,
     val statusIsError: Boolean = false,
@@ -78,7 +78,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         val userPresets = repository.loadUserPresets()
         val allPresets = EqPresets.builtIn + userPresets
         val savedId = repository.lastSelectedPresetId
-        val initialPreset = allPresets.firstOrNull { it.id == savedId } ?: EqPresets.flat
+        val initialPreset = allPresets.firstOrNull { it.id == savedId } ?: EqPresets.horeg
         val activeType = deviceManager.activeDeviceType
         _uiState.update {
             it.copy(
@@ -86,7 +86,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 selectedPresetId = if (savedId != null && allPresets.any { p -> p.id == savedId }) {
                     savedId
                 } else {
-                    EqPresets.FLAT_ID
+                    EqPresets.HOREG_ID
                 },
                 eqGains = initialPreset.gains,
                 preampDb = initialPreset.preampDb,
@@ -480,12 +480,12 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 eqGains = EqPresets.flatGains(),
                 preampDb = 0f,
                 eqBypass = false,
-                selectedPresetId = EqPresets.FLAT_ID,
+                selectedPresetId = "",
                 statusMessage = "EQ direset ke Flat (0.0 dB)",
                 statusIsError = false
             )
         }
-        repository.lastSelectedPresetId = EqPresets.FLAT_ID
+        repository.lastSelectedPresetId = ""
         scheduleApply()
     }
 
@@ -600,12 +600,12 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 presets = all,
-                selectedPresetId = EqPresets.FLAT_ID,
+                selectedPresetId = EqPresets.HOREG_ID,
                 statusMessage = "Preset ${selected.name} dihapus",
                 statusIsError = false
             )
         }
-        repository.lastSelectedPresetId = EqPresets.FLAT_ID
+        repository.lastSelectedPresetId = EqPresets.HOREG_ID
     }
 
     fun exportConfigJson(): String {

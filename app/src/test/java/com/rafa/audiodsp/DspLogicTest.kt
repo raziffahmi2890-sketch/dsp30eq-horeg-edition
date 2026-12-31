@@ -120,6 +120,14 @@ class DspLogicTest {
     }
 
     @Test
+    fun builtIn_hanya_berisi_horeg() {
+        assertEquals(1, EqPresets.builtIn.size)
+        assertEquals(EqPresets.HOREG_ID, EqPresets.builtIn.first().id)
+        assertEquals("Horeg", EqPresets.builtIn.first().name)
+        assertEquals(30, EqPresets.builtIn.first().gains.size)
+    }
+
+    @Test
     fun quickPresetIds_tersedia_di_library() {
         val ids = EqPresets.builtIn.map { it.id }.toSet()
         DspForegroundService.QUICK_PRESETS.forEach { (id, _) ->
