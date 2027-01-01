@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,9 +44,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -85,7 +80,11 @@ fun Rack5AnalyzerScreen(
     ) { granted ->
         hasPermission = granted
         if (granted) {
-            viewModel.syncSpectrumLifecycle(eqVisible = false, analyzerVisible = true, foreground = true)
+            viewModel.syncSpectrumLifecycle(
+                eqVisible = state.selectedRack == RackId.EQ,
+                analyzerVisible = state.selectedRack == RackId.ANALYZER,
+                foreground = true
+            )
         } else {
             viewModel.reportStatus("Izin RECORD_AUDIO ditolak; spectrum analyzer tidak aktif", isError = true)
         }

@@ -314,6 +314,11 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBatterySaverEnabled(enabled: Boolean) {
         _uiState.update { it.copy(batterySaverEnabled = enabled) }
+        syncSpectrumLifecycle(
+            eqVisible = lastSpectrumVisibility.first,
+            analyzerVisible = lastSpectrumVisibility.second,
+            foreground = lastSpectrumVisibility.third
+        )
     }
 
     // ---------- 8D Spatial ----------
@@ -418,8 +423,10 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     fun syncSpectrumLifecycle(eqVisible: Boolean, analyzerVisible: Boolean, foreground: Boolean = true) {
         lastSpectrumVisibility = Triple(eqVisible, analyzerVisible, foreground)
         val permissionGranted = hasRecordAudioPermission()
-        val shouldRun = foreground && permissionGranted && licenseManager.refresh().dspAllowed &&
-                (analyzerVisible || (eqVisible && _uiState.value.showEqSpectrumMeter))
+        val state = _uiState.value
+        val spectrumRequested = analyzerVisible ||
+            (eqVisible && state.showEqSpectrumMeter && !state.batterySaverEnabled)
+        val shouldRun = foreground && permissionGranted && licenseManager.refresh().dspAllowed && spectrumRequested
 
         if (shouldRun) {
             startSpectrum()
