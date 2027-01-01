@@ -120,6 +120,7 @@ class FloatingOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwne
             private var initialY = 0
             private var initialTouchX = 0f
             private var initialTouchY = 0f
+            private var isMoving = false
 
             override fun onTouch(v: View, event: MotionEvent): Boolean {
                 when (event.action) {
@@ -128,13 +129,33 @@ class FloatingOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwne
                         initialY = params.y
                         initialTouchX = event.rawX
                         initialTouchY = event.rawY
+                        isMoving = false
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.x = initialX + (event.rawX - initialTouchX).toInt()
-                        params.y = initialY + (event.rawY - initialTouchY).toInt()
+                        val dx = event.rawX - initialTouchX
+                        val dy = event.rawY - initialTouchY
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                            isMoving = true
+                        }
+                        params.x = initialX + dx.toInt()
+                        params.y = initialY + dy.toInt()
                         windowManager.updateViewLayout(wrapperView, params)
                         return true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (isMoving) {
+                            // Magnetic Docking: Tempel ke pinggir layar
+                            val displayMetrics = android.content.res.Resources.getSystem().displayMetrics
+                            val screenWidth = displayMetrics.widthPixels
+                            if (params.x > screenWidth / 2) {
+                                params.x = screenWidth - wrapperView.width
+                            } else {
+                                params.x = 0
+                            }
+                            windowManager.updateViewLayout(wrapperView, params)
+                            return true
+                        }
                     }
                 }
                 return false
