@@ -64,15 +64,15 @@ object EqPresets {
 
     fun flatGains(): List<Float> = List(BAND_COUNT) { 0f }
 
-    /** SET RAFA: Default factory preset pilihan utama. */
+    /** SET RAFA: Default factory preset pilihan utama (dari perangkat pengguna). */
     val setRafa: EqPreset = preset(
         "set_rafa", "SET RAFA",
-        2f, 3f, 3.5f, 4f, 4.5f, 5f, 4f, 3f, 2f, 1f,
-        0.5f, 0f, 0.5f, 1f, 1.5f, 2f, 2f, 1.5f, 1f, 0.5f,
-        0.5f, 0.5f, 0f, 0f, -0.5f, -0.5f, -1f, -1f, -1.5f, -1.5f,
+        2.9f, 4.4f, 5.3f, 6.3f, 6.6f, 5f, 2.9f, 0f, -2.9f, -4.4f,
+        -4.8f, -3.5f, -0.9f, 0.5f, 1f, 1.5f, 2f, 2f, 1.5f, 1.5f,
+        1f, 1f, 0.5f, 0.5f, 0f, 0f, -0.5f, -0.5f, -1f, -1f,
         preampDb = -6f,
-        bassBoost = 120f,
-        virtualizer = 150f
+        bassBoost = 190f,
+        virtualizer = 100f
     )
 
     /** Horeg lembut di sub-bass, nendang di 63–125 Hz, tetap jernih & anti-over. */

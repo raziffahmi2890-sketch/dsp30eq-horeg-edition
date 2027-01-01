@@ -145,12 +145,16 @@ class DspLogicTest {
         assertEquals("Gler Rafa Audio", gler.name)
         assertEquals("Bass Harmoni", bassHarmoni.name)
         assertEquals("Hi-Res Mewah", hiResMewah.name)
-        listOf(setRafa, horeg, gler).forEach { p ->
+        listOf(horeg, gler).forEach { p ->
             assertEquals(30, p.gains.size)
             assertTrue("Sub-bass tidak boleh over: ${p.name}", p.gains.take(10).maxOrNull()!! <= 6f)
             assertTrue("Preamp harus memberi headroom: ${p.name}", p.preampDb <= -5f)
             assertTrue("BassBoost tidak boleh tumpang tindih: ${p.name}", p.bassBoost <= 150f)
         }
+        assertEquals(30, setRafa.gains.size)
+        assertTrue("SET RAFA butuh preamp headroom", setRafa.preampDb <= -6f)
+        assertTrue("SET RAFA bass boost dalam batas", setRafa.bassBoost <= 200f)
+        assertTrue("SET RAFA gain puncak dalam batas", setRafa.gains.maxOrNull()!! <= 7f)
         assertEquals(30, bassHarmoni.gains.size)
         assertTrue("Bass Harmoni perlu preamp headroom", bassHarmoni.preampDb <= -7f)
         assertTrue("Treble Bass Harmoni harus lembut", bassHarmoni.gains.takeLast(6).maxOrNull()!! <= -1.5f)
