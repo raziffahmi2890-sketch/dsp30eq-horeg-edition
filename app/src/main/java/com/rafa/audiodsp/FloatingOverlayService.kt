@@ -36,22 +36,36 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 @SuppressLint("ClickableViewAccessibility")
-class FloatingOverlayService : Service(), LifecycleOwner {
+class FloatingOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private lateinit var windowManager: WindowManager
+    private lateinit var wrapperView: android.widget.FrameLayout
     private lateinit var floatingView: ComposeView
     private val params = WindowManager.LayoutParams()
     
     private val lifecycleRegistry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle = lifecycleRegistry
 
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    override val savedStateRegistry: SavedStateRegistry = savedStateRegistryController.savedStateRegistry
+
+    override val viewModelStore = ViewModelStore()
+
     private val CHANNEL_ID = "rafadsp_overlay_channel"
     private val NOTIFICATION_ID = 1002
 
     override fun onCreate() {
         super.onCreate()
+        savedStateRegistryController.performRestore(null)
         
         // Setup Foreground
         val channel = NotificationChannel(CHANNEL_ID, "Floating Controller", NotificationManager.IMPORTANCE_LOW)
@@ -73,10 +87,22 @@ class FloatingOverlayService : Service(), LifecycleOwner {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        
+        // Pengecekan Izin Overlay
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+        
+        wrapperView = android.widget.FrameLayout(this)
+        wrapperView.setViewTreeLifecycleOwner(this@FloatingOverlayService)
+        wrapperView.setViewTreeSavedStateRegistryOwner(this@FloatingOverlayService)
+        wrapperView.setViewTreeViewModelStoreOwner(this@FloatingOverlayService)
+        
         floatingView = ComposeView(this).apply {
-            setViewTreeLifecycleOwner(this@FloatingOverlayService)
             setContent { FloatingOverlayContent() }
         }
+        wrapperView.addView(floatingView)
 
         params.apply {
             width = WindowManager.LayoutParams.WRAP_CONTENT
@@ -89,7 +115,7 @@ class FloatingOverlayService : Service(), LifecycleOwner {
             y = 100
         }
 
-        floatingView.setOnTouchListener(object : View.OnTouchListener {
+        wrapperView.setOnTouchListener(object : View.OnTouchListener {
             private var initialX = 0
             private var initialY = 0
             private var initialTouchX = 0f
@@ -107,7 +133,7 @@ class FloatingOverlayService : Service(), LifecycleOwner {
                     MotionEvent.ACTION_MOVE -> {
                         params.x = initialX + (event.rawX - initialTouchX).toInt()
                         params.y = initialY + (event.rawY - initialTouchY).toInt()
-                        windowManager.updateViewLayout(floatingView, params)
+                        windowManager.updateViewLayout(wrapperView, params)
                         return true
                     }
                 }
@@ -115,7 +141,7 @@ class FloatingOverlayService : Service(), LifecycleOwner {
             }
         })
 
-        windowManager.addView(floatingView, params)
+        windowManager.addView(wrapperView, params)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
     }
 
@@ -148,7 +174,7 @@ class FloatingOverlayService : Service(), LifecycleOwner {
 
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-        windowManager.removeView(floatingView)
+        windowManager.removeView(wrapperView)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
