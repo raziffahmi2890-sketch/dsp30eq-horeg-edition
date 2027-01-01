@@ -1,6 +1,9 @@
 package com.rafa.audiodsp
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -81,7 +84,13 @@ fun Rack7SettingsScreen(
                         active = state.floatingControllerEnabled,
                         accent = ConsolePalette.Cyan,
                         onClick = { 
-                            viewModel.toggleFloatingController(context)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                context.startActivity(intent)
+                                viewModel.reportStatus("Izinkan aplikasi tampil di atas aplikasi lain", true)
+                            } else {
+                                viewModel.toggleFloatingController(context)
+                            }
                         }
                     )
                 }
