@@ -39,9 +39,13 @@ Semua file di `app/src/main/java/com/rafa/audiodsp/`.
 - **CI rilis** (`.github/workflows/build-and-release.yml`): pada tag `v*` mem-build APK dan, bila variabel `CI_RELEASE_ENABLED=true`, menerbitkan GitHub Release. Secret repo wajib terisi: `LICENSE_SALT`, `KEYSTORE_BASE64` (keystore base64), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Job release memakai `permissions: contents: write`.
 - Jangan mengembalikan refactor lama yang rusak; jaga file tetap utuh dan bisa dikompilasi.
 
-## Konvensi
+## Strategi Efisiensi Free Tier (WAJIB DIPATUHI)
+- **Ringkas & Langsung:** Jangan berikan basa-basi. Jika diminta kode, berikan kode saja. Jika diminta penjelasan, berikan dalam bentuk poin singkat.
+- **Batasi Konteks:** Hanya baca file yang benar-benar dibutuhkan. Jangan membaca seluruh struktur folder kecuali diminta.
+- **Satu Langkah per Prompt:** Jangan pernah menulis rencana panjang jika bisa langsung dieksekusi. Selesaikan tugas dalam sesedikit mungkin iterasi.
+- **Hindari Loop:** Jika kode sudah benar, jangan meminta verifikasi ulang kecuali Anda yakin ada kesalahan.
+- **Gunakan Model Flash:** Pastikan Anda menggunakan Gemini 1.5 Flash.
 
-- Selalu jaga perubahan tetap koheren dan bisa dikompilasi; jangan tinggalkan stub, file terpotong, atau import hilang.
 - Pertahankan package `com.rafa.audiodsp` dan penamaan file yang sudah ada.
 - UI: tema gelap ala konsol pro-audio, Material 3, aksen cyan `#00F3FF`, panel charcoal (`#161622` / `#1A1A24`).
 - Gunakan API native `DynamicsProcessing`; hindari library DSP pihak ketiga yang berat.

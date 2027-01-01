@@ -1,9 +1,14 @@
 package com.rafa.audiodsp
 
 import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
@@ -27,17 +32,49 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
 
 @SuppressLint("ClickableViewAccessibility")
-class FloatingOverlayService : Service() {
+class FloatingOverlayService : Service(), LifecycleOwner {
     private lateinit var windowManager: WindowManager
     private lateinit var floatingView: ComposeView
     private val params = WindowManager.LayoutParams()
+    
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle = lifecycleRegistry
+
+    private val CHANNEL_ID = "rafadsp_overlay_channel"
+    private val NOTIFICATION_ID = 1002
 
     override fun onCreate() {
         super.onCreate()
+        
+        // Setup Foreground
+        val channel = NotificationChannel(CHANNEL_ID, "Floating Controller", NotificationManager.IMPORTANCE_LOW)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("RafaDSP Controller")
+            .setContentText("Overlay aktif")
+            .setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setOngoing(true)
+            .build()
+        
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         floatingView = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(this@FloatingOverlayService)
             setContent { FloatingOverlayContent() }
         }
 
@@ -79,6 +116,7 @@ class FloatingOverlayService : Service() {
         })
 
         windowManager.addView(floatingView, params)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
     }
 
     @Composable
@@ -109,8 +147,10 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         windowManager.removeView(floatingView)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
