@@ -106,8 +106,8 @@ class DspLogicTest {
         val mbc = MbcSettings().sanitized()
         assertTrue(limiter.enabled)
         assertTrue(limiter.thresholdDb <= -3f)
-        assertTrue(limiter.ratio >= 10f)
-        assertTrue(limiter.attackMs <= 1f)
+        assertTrue(limiter.ratio >= 8f)
+        assertTrue(limiter.attackMs <= 5f)
         assertTrue(mbc.enabled)
         assertTrue(mbc.thresholdDb <= -12f)
     }
@@ -133,14 +133,16 @@ class DspLogicTest {
     }
 
     @Test
-    fun builtIn_berisi_horeg_gler_dan_bass_harmoni_aman() {
-        assertEquals(3, EqPresets.builtIn.size)
+    fun builtIn_berisi_preset_aman() {
+        assertEquals(4, EqPresets.builtIn.size)
         val horeg = EqPresets.builtIn.first { it.id == EqPresets.HOREG_ID }
         val gler = EqPresets.builtIn.first { it.id == EqPresets.GLER_ID }
         val bassHarmoni = EqPresets.builtIn.first { it.id == EqPresets.BASS_HARMONI_ID }
+        val hiResMewah = EqPresets.builtIn.first { it.id == EqPresets.HIRES_MEWAH_ID }
         assertEquals("Horeg Rafa Audio", horeg.name)
         assertEquals("Gler Rafa Audio", gler.name)
         assertEquals("Bass Harmoni", bassHarmoni.name)
+        assertEquals("Hi-Res Mewah", hiResMewah.name)
         listOf(horeg, gler).forEach { p ->
             assertEquals(30, p.gains.size)
             assertTrue("Sub-bass tidak boleh over: ${p.name}", p.gains.take(10).maxOrNull()!! <= 5f)
@@ -150,6 +152,8 @@ class DspLogicTest {
         assertEquals(30, bassHarmoni.gains.size)
         assertTrue("Bass Harmoni perlu preamp headroom", bassHarmoni.preampDb <= -7f)
         assertTrue("Treble Bass Harmoni harus lembut", bassHarmoni.gains.takeLast(6).maxOrNull()!! <= -1.5f)
+        assertTrue("Hi-Res Mewah perlu headroom", hiResMewah.preampDb <= -8f)
+        assertTrue("Treble Hi-Res Mewah harus lembut", hiResMewah.gains.takeLast(6).maxOrNull()!! <= -1f)
     }
 
     @Test

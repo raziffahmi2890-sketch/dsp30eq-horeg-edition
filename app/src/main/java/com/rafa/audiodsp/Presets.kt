@@ -36,6 +36,7 @@ object EqPresets {
     const val HOREG_ID = "builtin:horeg"
     const val GLER_ID = "builtin:gler"
     const val BASS_HARMONI_ID = "builtin:bass_harmoni"
+    const val HIRES_MEWAH_ID = "builtin:hires_mewah"
 
     private fun preset(
         id: String,
@@ -96,7 +97,19 @@ object EqPresets {
         balance = 0f
     )
 
-    val builtIn: List<EqPreset> = listOf(horeg, gler, bassHarmoni)
+    /** Profil halus: warm bass, vokal natural, treble lembut, headroom tinggi. */
+    val hiResMewah: EqPreset = preset(
+        "hires_mewah", "Hi-Res Mewah",
+        -1.5f, -1f, -0.5f, 0f, 1f, 2f, 2.5f, 2f, 1f, 0.5f,
+        0f, 0.5f, 1f, 1.5f, 1.5f, 1f, 0.5f, 0.5f, 0.5f, 0f,
+        0f, -0.5f, -0.5f, -1f, -1f, -1.5f, -1.5f, -2f, -2f, -2f,
+        preampDb = -8f,
+        bassBoost = 90f,
+        virtualizer = 120f,
+        balance = 0f
+    )
+
+    val builtIn: List<EqPreset> = listOf(horeg, gler, bassHarmoni, hiResMewah)
 }
 
 /** Serialisasi konfigurasi lengkap (EQ, MBC, Limiter, FX) ke JSON untuk SAF. */

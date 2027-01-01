@@ -96,20 +96,20 @@ data class MbcBandSettings(
 /** Setingan Dynamics anti-clip global: MBC menenangkan puncak sebelum limiter cepat. */
 data class MbcSettings(
     val enabled: Boolean = true,
-    val thresholdDb: Float = -14f,
-    val ratio: Float = 2.5f,
-    val attackMs: Float = 5f,
-    val releaseMs: Float = 120f,
+    val thresholdDb: Float = -18f,
+    val ratio: Float = 1.75f,
+    val attackMs: Float = 15f,
+    val releaseMs: Float = 180f,
     val kneeDb: Float = 6f,
     val preGainDb: Float = 0f,
     val band0: MbcBandSettings? = null,
     val midHigh: MbcBandSettings? = null
 ) {
     fun sanitized(): MbcSettings = copy(
-        thresholdDb = thresholdDb.sanitizeIn(MBC_THRESHOLD_MIN_DB..MBC_THRESHOLD_MAX_DB, -14f),
-        ratio = ratio.sanitizeIn(MBC_RATIO_MIN..MBC_RATIO_MAX, 2.5f),
-        attackMs = attackMs.sanitizeIn(MBC_ATTACK_MIN_MS..MBC_ATTACK_MAX_MS, 5f),
-        releaseMs = releaseMs.sanitizeIn(MBC_RELEASE_MIN_MS..MBC_RELEASE_MAX_MS, 120f),
+        thresholdDb = thresholdDb.sanitizeIn(MBC_THRESHOLD_MIN_DB..MBC_THRESHOLD_MAX_DB, -18f),
+        ratio = ratio.sanitizeIn(MBC_RATIO_MIN..MBC_RATIO_MAX, 1.75f),
+        attackMs = attackMs.sanitizeIn(MBC_ATTACK_MIN_MS..MBC_ATTACK_MAX_MS, 15f),
+        releaseMs = releaseMs.sanitizeIn(MBC_RELEASE_MIN_MS..MBC_RELEASE_MAX_MS, 180f),
         kneeDb = kneeDb.sanitizeIn(MBC_KNEE_MIN_DB..MBC_KNEE_MAX_DB, 6f),
         preGainDb = preGainDb.sanitizeIn(MBC_PREGAIN_MIN_DB..MBC_PREGAIN_MAX_DB, 0f),
         band0 = band0?.sanitized(),
@@ -120,15 +120,15 @@ data class MbcSettings(
 data class LimiterSettings(
     val enabled: Boolean = true,
     val thresholdDb: Float = -3f,
-    val ratio: Float = 12f,
-    val attackMs: Float = 0.5f,
-    val releaseMs: Float = 80f
+    val ratio: Float = 8f,
+    val attackMs: Float = 5f,
+    val releaseMs: Float = 100f
 ) {
     fun sanitized(): LimiterSettings = copy(
         thresholdDb = thresholdDb.sanitizeIn(LIMITER_THRESHOLD_MIN_DB..LIMITER_THRESHOLD_MAX_DB, -3f),
-        ratio = ratio.sanitizeIn(LIMITER_RATIO_MIN..LIMITER_RATIO_MAX, 12f),
-        attackMs = attackMs.sanitizeIn(LIMITER_ATTACK_MIN_MS..LIMITER_ATTACK_MAX_MS, 0.5f),
-        releaseMs = releaseMs.sanitizeIn(LIMITER_RELEASE_MIN_MS..LIMITER_RELEASE_MAX_MS, 80f)
+        ratio = ratio.sanitizeIn(LIMITER_RATIO_MIN..LIMITER_RATIO_MAX, 8f),
+        attackMs = attackMs.sanitizeIn(LIMITER_ATTACK_MIN_MS..LIMITER_ATTACK_MAX_MS, 5f),
+        releaseMs = releaseMs.sanitizeIn(LIMITER_RELEASE_MIN_MS..LIMITER_RELEASE_MAX_MS, 100f)
     )
 }
 
