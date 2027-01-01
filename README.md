@@ -1,8 +1,8 @@
-# RafaDSP 2.2.1 — Global Audio Processor for Android
+# RafaDSP 2.2.2 — Global Audio Processor for Android
 
 ![RafaDSP Logo](app/src/main/res/mipmap-xxxhdpi/ic_launcher.png)
 
-**RafaDSP 2.2.1** adalah aplikasi pemroses audio output global untuk Android (API 26–34) dengan antarmuka konsol pro-audio gelap, engine DSP real-time berbasis API native `DynamicsProcessing`, dan visualisasi spektrum *DAW-grade*.
+**RafaDSP 2.2.2** adalah aplikasi pemroses audio output global untuk Android (API 26–34) dengan antarmuka konsol pro-audio gelap, engine DSP real-time berbasis API native `DynamicsProcessing`, dan visualisasi spektrum *DAW-grade*.
 
 ---
 
@@ -36,6 +36,7 @@
    - Service `START_STICKY` bertipe `mediaPlayback` menjaga DSP tetap aktif di latar belakang.
    - Aksi notifikasi: **`Bypass EQ`/`Master ON`** (toggle master satu ketuk), **`Stop DSP`**, **`Horeg`**, **`Gler`**; sinkronisasi otomatis dengan UI.
    - Mode **ECO** menonaktifkan LED strip & memangkas spectrum menjadi 90 bar.
+   - **Floating Controller**: Tombol melayang untuk kontrol cepat dari aplikasi lain, kini dengan fitur *Magnetic Docking* dan *Auto-Transparency*.
 
 7. **Lisensi Offline, Donasi & Auto-Update**
    - Aktivasi offline HMAC-SHA256; label `AKTIVASI` berubah menjadi `AKTIF` saat lisensi aktif.
@@ -51,7 +52,7 @@
 - **Arsitektur**: MVVM + Unidirectional Data Flow (`StateFlow<UiState>`)
 - **Audio Core**: `android.media.audiofx.DynamicsProcessing`, `Visualizer(0)`
 - **Build**: Gradle 8.6, Android Gradle Plugin 8.3.0, R8 untuk rilis bertanda tangan
-- **Versi**: `versionCode = 5`, `versionName = "2.2.1"`
+- **Versi**: `versionCode = 6`, `versionName = "2.2.2"`
 
 ---
 
