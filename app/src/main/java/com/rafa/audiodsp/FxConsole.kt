@@ -44,6 +44,10 @@ fun Rack3FxScreen(
     state: UiState,
     onUpdateFx: ((FxSettings) -> FxSettings) -> Unit,
     onBypassToggle: () -> Unit,
+    spatial8dEnabled: Boolean = false,
+    spatial8dSpeedHz: Float = 0.18f,
+    onToggleSpatial8d: () -> Unit = {},
+    onSpatial8dSpeedChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val fx = state.fx
@@ -77,6 +81,23 @@ fun Rack3FxScreen(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.weight(1f))
+                TogglePill(
+                    text = "8D SPATIAL",
+                    active = spatial8dEnabled,
+                    accent = ConsolePalette.Cyan,
+                    onClick = onToggleSpatial8d,
+                    showDot = true
+                )
+                if (spatial8dEnabled) {
+                    listOf(0.10f to "SLOW", 0.18f to "NORM", 0.30f to "FAST").forEach { (hz, label) ->
+                        TogglePill(
+                            text = label,
+                            active = kotlin.math.abs(spatial8dSpeedHz - hz) < 0.001f,
+                            accent = ConsolePalette.Gold,
+                            onClick = { onSpatial8dSpeedChange(hz) }
+                        )
+                    }
+                }
                 ConsoleStatusChip("BASS ${if (state.output.bassBoostAvailable) "HW" else "N/A"}", state.output.bassBoostAvailable, ConsolePalette.Gold)
                 ConsoleStatusChip("WIDE ${if (state.output.virtualizerAvailable) "HW" else "N/A"}", state.output.virtualizerAvailable, ConsolePalette.Cyan)
                 ConsoleToggleChip(enabled = active, accent = ConsolePalette.Gold, onClick = onBypassToggle)

@@ -3,12 +3,16 @@ package com.rafa.audiodsp
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -44,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -53,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.log10
 import kotlin.math.max
 
@@ -78,35 +85,19 @@ fun Rack5AnalyzerScreen(
     ) { granted ->
         hasPermission = granted
         if (granted) {
-            viewModel.startSpectrum()
+            viewModel.syncSpectrumLifecycle(eqVisible = false, analyzerVisible = true, foreground = true)
         } else {
             viewModel.reportStatus("Izin RECORD_AUDIO ditolak; spectrum analyzer tidak aktif", isError = true)
         }
     }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, hasPermission) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> if (hasPermission) viewModel.startSpectrum()
-                Lifecycle.Event.ON_STOP -> viewModel.stopSpectrum()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.stopSpectrum()
-        }
+    val spectrumState by viewModel.spectrumState.collectAsStateWithLifecycle()
+    val spectrum = spectrumState
+    val dominantIndex = spectrum.bands.indices.maxByOrNull { spectrum.bands[it] } ?: 0
+    val dominantText = if (spectrum.bands.getOrElse(dominantIndex) { 0f } > 0.02f) {
+        "PEAK ${Frequencies.label(dominantIndex)}"
+    } else {
+        "PEAK —"
     }
-
-    LaunchedEffect(hasPermission) {
-        if (hasPermission) {
-            viewModel.startSpectrum()
-        }
-    }
-
-    val spectrum = state.spectrum
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -179,7 +170,7 @@ fun Rack5AnalyzerScreen(
                         maxLines = 1
                     )
                     Text(
-                        if (spectrum.error != null) spectrum.error.orEmpty() else "30-BAND ISO 1/3 OCT",
+                        if (spectrum.error != null) spectrum.error.orEmpty() else "$dominantText • 30-BAND ISO",
                         color = if (spectrum.error != null) ConsolePalette.Red else ConsolePalette.TextDim,
                         fontSize = 6.sp,
                         fontFamily = FontFamily.Monospace,
@@ -189,6 +180,9 @@ fun Rack5AnalyzerScreen(
                 }
                 SpectrumGraph(
                     bands = spectrum.bands,
+                    eqGains = state.eqGains,
+                    eqBypass = state.eqBypass,
+                    ecoMode = state.batterySaverEnabled,
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
                 VuMeter(
@@ -302,30 +296,118 @@ fun Rack5AnalyzerScreen(
 }
 
 @Composable
-private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
+private fun SpectrumGraph(
+    bands: List<Float>,
+    eqGains: List<Float>,
+    eqBypass: Boolean,
+    ecoMode: Boolean,
+    modifier: Modifier = Modifier
+) {
     val labelPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
             textAlign = Paint.Align.CENTER
         }
     }
-    // Menggunakan 60 bar (densitas tinggi ala DAW) dengan interpolasi linear dari 30 band asli
-    val renderBarCount = 60
+    // Menggunakan 180 bar (densitas tinggi ala DAW) dengan interpolasi mulus dari 30 band asli.
+    // 16 bucket warna dialokasikan tidak merata: 10 untuk teal->cyan (0..0.82)
+    // dan 6 untuk emas->merah (0.82..1.0) agar gradasi puncak 2x lebih halus
+    // tanpa menambah jumlah perintah drawPath per frame.
+    val renderBarCount = if (ecoMode) 90 else 180
+    val colorBucketCount = LOW_COLOR_BUCKETS + HIGH_COLOR_BUCKETS
     val peakHeights = remember { FloatArray(renderBarCount) }
+    val barPaths = remember { Array(colorBucketCount) { Path() } }
+    val peakPath = remember { Path() }
+    val bucketPaints = remember {
+        Array(colorBucketCount) { i ->
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = spectrumMagnitudeColor(bucketMagnitude(i)).toArgb()
+            }
+        }
+    }
+    val peakPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.White.copy(alpha = 0.9f).toArgb() }
+    }
+    val curvePath = remember { Path() }
+    val curvePaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+    }
+    var selectedBand by remember { mutableStateOf(-1) }
+    val zeroLinePaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color(0xFF3A5166).copy(alpha = 0.65f).toArgb()
+        }
+    }
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF070B12), Color(0xFF04070C))))
             .border(1.dp, Color(0xFF223142), RoundedCornerShape(6.dp))
+            .pointerInput(bands.size) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val up = waitForUpOrCancellation()
+                    if (up != null && (up.position - down.position).getDistance() < 24.dp.toPx() && size.width > 0f) {
+                        val ratio = (up.position.x / size.width).coerceIn(0f, 1f)
+                        val band = (ratio * (bands.size - 1).coerceAtLeast(1)).roundToInt().coerceIn(0, bands.size - 1)
+                        selectedBand = if (selectedBand == band) -1 else band
+                    }
+                }
+            }
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
             val w = size.width
             val h = size.height
             val labelHeight = 10.dp.toPx()
             val plotBottom = (h - labelHeight).coerceAtLeast(1f)
-            val gap = 0.8.dp.toPx() // Gap lebih rapat ala DAW
+            val gap = 0.35.dp.toPx() // Gap sangat rapat ala DAW
             val barWidth = ((w - gap * (renderBarCount - 1)) / renderBarCount).coerceAtLeast(1f)
+            val minBarHeight = 1.5.dp.toPx()
+            val capHeight = 1.5.dp.toPx()
+            val srcStep = (bands.size - 1f) / (renderBarCount - 1).coerceAtLeast(1)
+            val nativeCanvas = drawContext.canvas.nativeCanvas
+
+            for (i in 0 until colorBucketCount) barPaths[i].rewind()
+            peakPath.rewind()
+
+            for (index in 0 until renderBarCount) {
+                // Interpolasi smoothstep dari 30 band asli ke 180 render bar
+                // agar tidak ada bar rendah yang "bersamaan" membentuk blok datar.
+                val srcPos = index * srcStep
+                val srcIdx = srcPos.toInt().coerceIn(0, bands.size - 1)
+                val nextIdx = (srcIdx + 1).coerceIn(0, bands.size - 1)
+                val rawFraction = srcPos - srcIdx
+                val fraction = rawFraction * rawFraction * (3f - 2f * rawFraction)
+                val magnitude = (bands.getOrElse(srcIdx) { 0f } * (1f - fraction) +
+                                 bands.getOrElse(nextIdx) { 0f } * fraction).coerceIn(0f, 1f)
+
+                val barHeight = max(magnitude * plotBottom, if (magnitude > 0.01f) minBarHeight else 0f)
+
+                // Peak hold & decay logic
+                val currentPeak = peakHeights[index]
+                peakHeights[index] = if (barHeight >= currentPeak) barHeight else max(currentPeak - 2f, barHeight)
+                val peakTop = plotBottom - peakHeights[index]
+
+                val left = index * (barWidth + gap)
+                val bucket = magnitudeBucket(magnitude)
+                if (barHeight > 0f) {
+                    barPaths[bucket].addRect(left, plotBottom - barHeight, left + barWidth, plotBottom, Path.Direction.CW)
+                }
+                if (peakHeights[index] > minBarHeight) {
+                    peakPath.addRect(left, peakTop, left + barWidth, peakTop + capHeight, Path.Direction.CW)
+                }
+            }
+
+            for (i in 0 until colorBucketCount) {
+                nativeCanvas.drawPath(barPaths[i], bucketPaints[i])
+            }
+            nativeCanvas.drawPath(peakPath, peakPaint)
 
             // Grid dB horizontal ala DAW (-6dB, -12dB, -24dB)
             for (i in 0..3) {
@@ -333,83 +415,76 @@ private fun SpectrumGraph(bands: List<Float>, modifier: Modifier = Modifier) {
                 drawLine(Color(0xFF14202B), Offset(0f, y), Offset(w, y), 1f)
             }
 
-            for (index in 0 until renderBarCount) {
-                // Interpolasi mulus dari 30 band asli ke 60 render bar
-                val srcPos = index.toFloat() / (renderBarCount - 1) * (bands.size - 1)
-                val srcIdx = srcPos.toInt().coerceIn(0, bands.size - 1)
-                val nextIdx = (srcIdx + 1).coerceIn(0, bands.size - 1)
-                val fraction = srcPos - srcIdx
-                val magnitude = (bands.getOrElse(srcIdx) { 0f } * (1f - fraction) + 
-                                 bands.getOrElse(nextIdx) { 0f } * fraction).coerceIn(0f, 1f)
-
-                val barHeight = max(magnitude * plotBottom, if (magnitude > 0.01f) 1.5.dp.toPx() else 0f)
-
-                // Peak hold & decay logic
-                val currentPeak = peakHeights[index]
-                if (barHeight >= currentPeak) {
-                    peakHeights[index] = barHeight
-                } else {
-                    peakHeights[index] = max(currentPeak - 2f, barHeight)
+            // Overlay kurva EQ 30-band di atas spectrum + garis referensi 0 dB.
+            if (eqGains.isNotEmpty()) {
+                val dbRange = EQ_MAX_DB - EQ_MIN_DB
+                curvePath.rewind()
+                for (i in eqGains.indices) {
+                    val x = (i + 0.5f) / eqGains.size * w
+                    val norm = ((eqGains[i].coerceIn(EQ_MIN_DB, EQ_MAX_DB) - EQ_MIN_DB) / dbRange).coerceIn(0f, 1f)
+                    val y = plotBottom - norm * plotBottom
+                    if (i == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
                 }
-                val peakTop = plotBottom - peakHeights[index]
-
-                val left = index * (barWidth + gap)
-                val top = plotBottom - barHeight
-                val color = if (magnitude > 0.82f) {
-                    lerp(ConsolePalette.Gold, ConsolePalette.Red, (magnitude - 0.82f) / 0.18f)
-                } else {
-                    lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, magnitude / 0.82f)
-                }
-
-                // Background glow / transparan bar tipis
-                drawRoundRect(
-                    color = color.copy(alpha = 0.12f),
-                    topLeft = Offset(left, 0f),
-                    size = Size(barWidth, plotBottom),
-                    cornerRadius = CornerRadius(barWidth * 0.2f, barWidth * 0.2f)
-                )
-
-                // Bar utama
-                if (barHeight > 0f) {
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(left, top),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(barWidth * 0.2f, barWidth * 0.2f)
-                    )
-                }
-
-                // Peak cap (garis puncak tipis ala DAW)
-                if (peakHeights[index] > 1.5.dp.toPx()) {
-                    drawRect(
-                        color = Color.White.copy(alpha = 0.9f),
-                        topLeft = Offset(left, peakTop),
-                        size = Size(barWidth, 1.5.dp.toPx())
-                    )
-                }
+                zeroLinePaint.strokeWidth = 1.dp.toPx()
+                nativeCanvas.drawLine(0f, plotBottom / 2f, w, plotBottom / 2f, zeroLinePaint)
+                curvePaint.color = (if (eqBypass) ConsolePalette.TextDim else ConsolePalette.Cyan).toArgb()
+                curvePaint.strokeWidth = (if (eqBypass) 1.2f else 2.2f).dp.toPx()
+                nativeCanvas.drawPath(curvePath, curvePaint)
             }
 
             labelPaint.textSize = 6.sp.toPx()
             labelPaint.color = Color(0xFF8EA2B8).toArgb()
-            val nativeCanvas = drawContext.canvas.nativeCanvas
-            // Label frekuensi utama di sepanjang sumbu 60 bar
-            for (freqIndex in listOf(0, 10, 20, 30, 40, 50, 59)) {
+            // Label frekuensi utama, proporsional terhadap jumlah bar aktif
+            val labelNames = listOf("20Hz", "80Hz", "250Hz", "1kHz", "4kHz", "10kHz", "20kHz")
+            for (slot in labelNames.indices) {
+                val fraction = slot.toFloat() / (labelNames.size - 1)
+                val freqIndex = (fraction * (renderBarCount - 1)).toInt()
                 val center = (freqIndex + 0.5f) / renderBarCount * w
-                // Mapping label frekuensi perkiraan
-                val labelText = when(freqIndex) {
-                    0 -> "20Hz"
-                    10 -> "80Hz"
-                    20 -> "250Hz"
-                    30 -> "1kHz"
-                    40 -> "4kHz"
-                    50 -> "10kHz"
-                    else -> "20kHz"
-                }
-                nativeCanvas.drawText(labelText, center, h - 1.dp.toPx(), labelPaint)
+                nativeCanvas.drawText(labelNames[slot], center, h - 1.dp.toPx(), labelPaint)
+            }
+
+            // Readout band terpilih (tap pada grafik): frekuensi, level dB, dan gain EQ
+            if (selectedBand in bands.indices) {
+                val ratio = selectedBand.toFloat() / (bands.size - 1).coerceAtLeast(1)
+                val cursorX = (ratio * w).coerceIn(0f, w)
+                drawLine(Color.White.copy(alpha = 0.55f), Offset(cursorX, 0f), Offset(cursorX, plotBottom), 1.dp.toPx())
+                val magnitude = bands[selectedBand].coerceIn(0f, 1f)
+                val eqGain = eqGains.getOrElse(selectedBand) { 0f }
+                val readout = "${Frequencies.label(selectedBand)}  ${toDbString(magnitude)}  EQ ${String.format(Locale.US, "%+.1f", eqGain)} dB"
+                labelPaint.textSize = 7.sp.toPx()
+                labelPaint.color = Color.White.toArgb()
+                val textX = cursorX.coerceIn(90.dp.toPx(), (w - 90.dp.toPx()).coerceAtLeast(90.dp.toPx()))
+                nativeCanvas.drawText(readout, textX, 11.dp.toPx(), labelPaint)
             }
         }
     }
 }
+
+private const val LOW_COLOR_BUCKETS = 10
+private const val HIGH_COLOR_BUCKETS = 6
+private const val SPECTRUM_WARM_THRESHOLD = 0.82f
+
+private fun magnitudeBucket(v: Float): Int =
+    if (v <= SPECTRUM_WARM_THRESHOLD) {
+        ((v / SPECTRUM_WARM_THRESHOLD) * LOW_COLOR_BUCKETS).toInt().coerceIn(0, LOW_COLOR_BUCKETS - 1)
+    } else {
+        LOW_COLOR_BUCKETS + (((v - SPECTRUM_WARM_THRESHOLD) / (1f - SPECTRUM_WARM_THRESHOLD)) * HIGH_COLOR_BUCKETS)
+            .toInt().coerceIn(0, HIGH_COLOR_BUCKETS - 1)
+    }
+
+private fun bucketMagnitude(index: Int): Float =
+    if (index < LOW_COLOR_BUCKETS) {
+        (index + 0.5f) / LOW_COLOR_BUCKETS * SPECTRUM_WARM_THRESHOLD
+    } else {
+        SPECTRUM_WARM_THRESHOLD + (index - LOW_COLOR_BUCKETS + 0.5f) / HIGH_COLOR_BUCKETS * (1f - SPECTRUM_WARM_THRESHOLD)
+    }
+
+private fun spectrumMagnitudeColor(v: Float): Color =
+    if (v > SPECTRUM_WARM_THRESHOLD) {
+        lerp(ConsolePalette.Gold, ConsolePalette.Red, (v - SPECTRUM_WARM_THRESHOLD) / (1f - SPECTRUM_WARM_THRESHOLD))
+    } else {
+        lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, v / SPECTRUM_WARM_THRESHOLD)
+    }
 
 @Composable
 private fun VuMeter(level: Float, peak: Float, modifier: Modifier = Modifier) {

@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
@@ -46,7 +47,8 @@ class SpectrumAnalyzer {
             val minSize = range.getOrNull(0) ?: 128
             val maxSize = range.getOrNull(1) ?: 512
             val captureSize = 512.coerceIn(minSize, maxSize)
-            runCatching { viz.setCaptureSize(captureSize) }
+            val captureApplied = runCatching { viz.setCaptureSize(captureSize) }.getOrDefault(Visualizer.ERROR)
+            android.util.Log.i("RafaDSP", "Visualizer captureSize=$captureSize range=$minSize..$maxSize applied=$captureApplied")
             runCatching { viz.setScalingMode(Visualizer.SCALING_MODE_NORMALIZED) }
             runCatching { viz.setMeasurementMode(Visualizer.MEASUREMENT_MODE_PEAK_RMS) }
 
@@ -58,14 +60,18 @@ class SpectrumAnalyzer {
                 ) {
                     if (waveform == null || waveform.isEmpty()) return
                     var sum = 0.0
+                    var samplePeak = 0f
                     for (sample in waveform) {
-                        val normalized = (((sample.toInt() and 0xFF) - 128) / 128f).toDouble()
-                        sum += normalized * normalized
+                        val normalized = (((sample.toInt() and 0xFF) - 128) / 128f).toFloat()
+                        sum += normalized.toDouble() * normalized.toDouble()
+                        val absSample = abs(normalized)
+                        if (absSample > samplePeak) samplePeak = absSample
                     }
                     val rms = sqrt(sum / waveform.size).toFloat().coerceIn(0f, 1f)
+                    val peakSample = samplePeak.coerceIn(0f, 1f)
                     _state.update { current ->
                         val newPeak = max(rms, current.peak * 0.94f)
-                        current.copy(level = rms, peak = newPeak)
+                        current.copy(level = rms, peak = newPeak, instantPeak = peakSample)
                     }
                 }
 
@@ -87,9 +93,18 @@ class SpectrumAnalyzer {
                     val bands = FloatArray(Frequencies.BAND_COUNT)
 
                     synchronized(smoothedLock) {
+                        fun binMagnitude(bin: Int): Float {
+                            val reIndex = bin * 2
+                            val imIndex = reIndex + 1
+                            return if (imIndex < fft.size) {
+                                hypot(fft[reIndex].toFloat(), fft[imIndex].toFloat())
+                            } else 0f
+                        }
+
                         for (band in 0 until Frequencies.BAND_COUNT) {
                             val lowFreq = MIN_FREQ * ratio.pow(band.toFloat() / Frequencies.BAND_COUNT)
                             val highFreq = MIN_FREQ * ratio.pow((band + 1).toFloat() / Frequencies.BAND_COUNT)
+                            val centerFreq = sqrt(lowFreq * highFreq)
                             val binLow = ((lowFreq / maxFrequency) * binCount).toInt()
                                 .coerceIn(1, maxBin)
                             val binHigh = ((highFreq / maxFrequency) * binCount).toInt()
@@ -98,16 +113,23 @@ class SpectrumAnalyzer {
                             // Format FFT Visualizer: pasangan signed byte interleaved [Re_k, Im_k].
                             // Indeks 0 berisi DC (fft[0]) & Nyquist (fft[1]); bin 1..binCount-1 ada di 2*k dan 2*k+1.
                             for (bin in binLow..binHigh) {
-                                val reIndex = bin * 2
-                                val imIndex = reIndex + 1
-                                if (imIndex < fft.size) {
-                                    val re = fft[reIndex].toFloat()
-                                    val im = fft[imIndex].toFloat()
-                                    val mag = hypot(re, im)
-                                    if (mag > magnitude) magnitude = mag
-                                }
+                                magnitude = max(magnitude, binMagnitude(bin))
                             }
-                            val raw = (magnitude / FFT_MAGNITUDE_SCALE).coerceIn(0f, 1f)
+                            // Interpolasi fraksional pada frekuensi tengah: band bawah yang
+                            // lebar pitanya lebih sempit dari satu bin tetap mendapat nilai
+                            // berbeda satu sama lain, tidak "bersamaan" / datar berbarengan.
+                            val centerPos = ((centerFreq / maxFrequency) * binCount).coerceIn(0f, maxBin.toFloat())
+                            val posFloor = centerPos.toInt()
+                            val b0 = posFloor.coerceIn(1, maxBin)
+                            val b1 = (b0 + 1).coerceIn(1, maxBin)
+                            // Fraksi dihitung terhadap floor asli (bisa 0 untuk band di bawah
+                            // bin pertama ~94 Hz) agar band bawah tidak semua jatuh pada
+                            // nilai bin yang sama dan membentuk dataran rata.
+                            val frac = (centerPos - posFloor).coerceIn(0f, 1f)
+                            val centerMag = binMagnitude(b0) * (1f - frac) + binMagnitude(b1) * frac
+                            val lowWeight = (1f - 2f * band.toFloat() / Frequencies.BAND_COUNT).coerceIn(0f, 1f)
+                            val combined = magnitude * (1f - lowWeight) + centerMag * lowWeight
+                            val raw = (combined / FFT_MAGNITUDE_SCALE).coerceIn(0f, 1f)
                             val previous = smoothed[band]
                             val next = max(raw, previous * 0.74f)
                             smoothed[band] = next
@@ -120,6 +142,7 @@ class SpectrumAnalyzer {
             }
 
             val rate = (Visualizer.getMaxCaptureRate() / 2).coerceAtLeast(1)
+            android.util.Log.i("RafaDSP", "Visualizer captureRate=$rate mHz")
             val attached = viz.setDataCaptureListener(listener, rate, true, true)
             if (attached != Visualizer.SUCCESS) {
                 runCatching { viz.release() }

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -126,6 +129,7 @@ private fun LicenseActivationCard(
     val context = LocalContext.current
     var code by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
+    var qrExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
         if (copied) {
@@ -139,7 +143,7 @@ private fun LicenseActivationCard(
     }
 
     fun openWhatsApp() {
-        val message = "Halo $CREATOR_NAME, saya mau aktivasi RafaDSP 2.0. Kode perangkat: ${state.deviceCode}"
+        val message = "Halo $CREATOR_NAME, saya mau aktivasi RafaDSP 2.0 (DONASI by DANA atau QRis). Kode perangkat: ${state.deviceCode}"
         val url = "https://wa.me/$WHATSAPP_DIGITS?text=${Uri.encode(message)}"
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
@@ -313,15 +317,16 @@ private fun LicenseActivationCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Dibuat oleh $CREATOR_NAME  •  Kirim kode perangkat untuk aktivasi",
-                    color = ConsolePalette.TextMuted,
-                    fontSize = 7.sp,
+                    "Silahkan DONASI by DANA atau QRis",
+                    color = ConsolePalette.Gold,
+                    fontSize = 7.5.sp,
                     fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false
                 )
                 Text(
-                    "WhatsApp: $WHATSAPP_NUMBER",
+                    "Hubungi admin WA $WHATSAPP_NUMBER",
                     color = ConsolePalette.Green,
                     fontSize = 8.sp,
                     fontFamily = FontFamily.Monospace,
@@ -344,6 +349,61 @@ private fun LicenseActivationCard(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0C1018), RoundedCornerShape(6.dp))
+                .border(1.dp, ConsolePalette.Gold.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Image(
+                painter = painterResource(R.drawable.qris_rafa_mart),
+                contentDescription = "QRIS RAFA_mart untuk donasi",
+                modifier = Modifier
+                    .size(if (qrExpanded) 190.dp else 104.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.White)
+                    .clickable { qrExpanded = !qrExpanded }
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "DONASI by DANA / QRIS",
+                    color = ConsolePalette.Gold,
+                    fontSize = 8.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    "RAFA_mart • NMID ID1022233789190",
+                    color = ConsolePalette.TextPrimary,
+                    fontSize = 7.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    "Ketuk QR untuk memperbesar",
+                    color = ConsolePalette.TextDim,
+                    fontSize = 6.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    "Admin WA: $WHATSAPP_NUMBER",
+                    color = ConsolePalette.Green,
+                    fontSize = 7.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

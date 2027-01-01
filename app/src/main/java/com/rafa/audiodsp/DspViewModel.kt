@@ -1,10 +1,16 @@
 package com.rafa.audiodsp
 
+import android.Manifest
 import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -23,9 +29,10 @@ data class UiState(
     val eqBypass: Boolean = false,
     val mbc: MbcSettings = MbcSettings(),
     val limiter: LimiterSettings = LimiterSettings(),
+    val punchyDynamics: PunchyDynamicsSettings = PunchyDynamicsSettings(),
     val fx: FxSettings = FxSettings(),
     val presets: List<EqPreset> = EqPresets.builtIn,
-    val selectedPresetId: String = EqPresets.FLAT_ID,
+    val selectedPresetId: String = EqPresets.HOREG_ID,
     val presetName: String = "",
     val statusMessage: String? = null,
     val statusIsError: Boolean = false,
@@ -37,7 +44,18 @@ data class UiState(
     val engineInitialized: Boolean = false,
     val engineError: String? = null,
     val license: LicenseState = LicenseState(),
-    val licenseError: String? = null
+    val licenseError: String? = null,
+    val showEqSpectrumMeter: Boolean = true,
+    val clipGuardEnabled: Boolean = false,
+    val clipGuardTrims: Int = 0,
+    val abSlotA: DspSnapshot? = null,
+    val abSlotB: DspSnapshot? = null,
+    val abActive: Char? = null,
+    val abMorph: Boolean = true,
+    val batterySaverEnabled: Boolean = false,
+    val spatial8dEnabled: Boolean = false,
+    val spatial8dSpeedHz: Float = 0.18f,
+    val floatingControllerEnabled: Boolean = false
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
@@ -50,14 +68,20 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState
+    val spectrumState: StateFlow<SpectrumState> = analyzer.state
 
     private var applyJob: Job? = null
+    private var morphJob: Job? = null
+    private var spatialJob: Job? = null
+    private var virtualizerBefore8d: Float? = null
+    private var clipGuardTrimDb = 0f
+    private var lastSpectrumVisibility = Triple(false, false, true)
 
     init {
         val userPresets = repository.loadUserPresets()
         val allPresets = EqPresets.builtIn + userPresets
         val savedId = repository.lastSelectedPresetId
-        val initialPreset = allPresets.firstOrNull { it.id == savedId } ?: EqPresets.flat
+        val initialPreset = allPresets.firstOrNull { it.id == savedId } ?: EqPresets.horeg
         val activeType = deviceManager.activeDeviceType
         _uiState.update {
             it.copy(
@@ -65,7 +89,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 selectedPresetId = if (savedId != null && allPresets.any { p -> p.id == savedId }) {
                     savedId
                 } else {
-                    EqPresets.FLAT_ID
+                    EqPresets.HOREG_ID
                 },
                 eqGains = initialPreset.gains,
                 preampDb = initialPreset.preampDb,
@@ -95,12 +119,6 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch {
-            analyzer.state.collect { spectrum ->
-                _uiState.update { it.copy(spectrum = spectrum) }
-            }
-        }
-
         engine.initialize(application)
         engine.apply(collectSettings(_uiState.value))
         val initialLicense = licenseManager.refresh()
@@ -116,6 +134,34 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             loadProfileForDevice(activeType, announce = false)
         }
 
+        viewModelScope.launch {
+            var lastTrimAt = 0L
+            analyzer.state.collect { spec ->
+                if (!_uiState.value.clipGuardEnabled || spec.instantPeak < 0.98f) return@collect
+                if (clipGuardTrimDb >= 3f) return@collect
+                val now = System.currentTimeMillis()
+                if (now - lastTrimAt < 3_000L) return@collect
+                val current = _uiState.value.masterVolumeDb
+                val trimmed = (current - 0.5f).coerceAtLeast(MASTER_MIN_DB)
+                if (trimmed >= current) return@collect
+                lastTrimAt = now
+                clipGuardTrimDb += current - trimmed
+                _uiState.update {
+                    it.copy(
+                        masterVolumeDb = trimmed,
+                        clipGuardTrims = it.clipGuardTrims + 1,
+                        statusMessage = "Clip Guard: master diturunkan ke ${String.format(java.util.Locale.US, "%+.1f", trimmed)} dB",
+                        statusIsError = false
+                    )
+                }
+                scheduleApply()
+            }
+        }
+
+        viewModelScope.launch {
+            engine.externalApplyEvents.collect { refreshFromEngine() }
+        }
+
         deviceManager.startListening { onAudioDeviceChanged() }
         viewModelScope.launch {
             while (true) {
@@ -129,6 +175,24 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshLicenseState() {
         _uiState.update { it.copy(license = licenseManager.refresh()) }
+    }
+
+    /** Menyelaraskan UiState dengan pengaturan engine setelah aksi notifikasi. */
+    fun refreshFromEngine() {
+        val s = engine.settingsSnapshot()
+        android.util.Log.i("RafaDSP", "refreshFromEngine bass=${s.fx.bassBoost} wide=${s.fx.virtualizer} master=${s.masterVolumeDb}")
+        _uiState.update {
+            it.copy(
+                eqGains = s.eq.gains,
+                preampDb = s.eq.preampDb,
+                eqBypass = s.eq.bypass,
+                masterVolumeDb = s.masterVolumeDb,
+                mbc = s.mbc,
+                limiter = s.limiter,
+                punchyDynamics = s.punchyDynamics,
+                fx = s.fx
+            )
+        }
     }
 
     fun dismissLicenseError() {
@@ -161,7 +225,11 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         val current = licenseManager.refresh()
         if (previous.dspAllowed && !current.dspAllowed) {
             engine.setEnabled(false)
-            analyzer.stop()
+            syncSpectrumLifecycle(
+                eqVisible = lastSpectrumVisibility.first,
+                analyzerVisible = lastSpectrumVisibility.second,
+                foreground = lastSpectrumVisibility.third
+            )
             _uiState.update {
                 it.copy(
                     license = current,
@@ -208,13 +276,155 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectRack(rack: RackId) {
         _uiState.update { it.copy(selectedRack = rack) }
-        if (rack == RackId.ANALYZER) {
-            startSpectrum()
-        } else {
-            analyzer.stop()
-        }
         if (rack == RackId.PRESETS) {
             engine.refreshOutputInfo()
+        }
+    }
+
+    private fun hasRecordAudioPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            getApplication(),
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun setShowEqSpectrumMeter(show: Boolean) {
+        _uiState.update { it.copy(showEqSpectrumMeter = show) }
+    }
+
+    fun setClipGuardEnabled(enabled: Boolean) {
+        clipGuardTrimDb = 0f
+        _uiState.update { it.copy(clipGuardEnabled = enabled) }
+    }
+
+    /** Terapkan setingan Dynamics anti-clip global (berlaku untuk semua preset). */
+    fun resetDynamicsAntiClip() {
+        _uiState.update {
+            it.copy(
+                mbc = MbcSettings(),
+                limiter = LimiterSettings(),
+                punchyDynamics = it.punchyDynamics.copy(
+                    limiter = PunchyDynamicsSettings.defaultLimiter()
+                ).sanitized()
+            )
+        }
+        scheduleApply(immediate = true)
+        reportStatus("Dynamics anti-clip diterapkan ke semua preset", isError = false)
+    }
+
+    fun setBatterySaverEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(batterySaverEnabled = enabled) }
+    }
+
+    // ---------- 8D Spatial ----------
+
+    fun setSpatial8dSpeed(speedHz: Float) {
+        _uiState.update { it.copy(spatial8dSpeedHz = speedHz.coerceIn(0.05f, 0.5f)) }
+    }
+
+    fun setSpatial8dEnabled(enabled: Boolean) {
+        val alreadyOn = _uiState.value.spatial8dEnabled
+        if (alreadyOn == enabled) return
+        spatialJob?.cancel()
+        spatialJob = null
+        _uiState.update { it.copy(spatial8dEnabled = enabled) }
+        if (enabled) {
+            virtualizerBefore8d = _uiState.value.fx.virtualizer
+            if (_uiState.value.fx.virtualizer < 300f) {
+                updateFx { it.copy(virtualizer = 300f) }
+            }
+            spatialJob = viewModelScope.launch {
+                val start = System.currentTimeMillis()
+                while (isActive) {
+                    val elapsedSec = (System.currentTimeMillis() - start) / 1000f
+                    engine.setSpatialPan(spatialLfoPan(elapsedSec, _uiState.value.spatial8dSpeedHz))
+                    delay(33L)
+                }
+            }
+        } else {
+            virtualizerBefore8d?.let { prev -> updateFx { it.copy(virtualizer = prev) } }
+            virtualizerBefore8d = null
+            engine.apply(collectSettings(_uiState.value))
+        }
+    }
+
+    // ---------- A/B Compare & Morph ----------
+
+    private fun currentSnapshot(): DspSnapshot = _uiState.value.let { s ->
+        DspSnapshot(
+            eqGains = s.eqGains,
+            preampDb = s.preampDb,
+            masterVolumeDb = s.masterVolumeDb,
+            eqBypass = s.eqBypass,
+            mbc = s.mbc,
+            limiter = s.limiter,
+            punchyDynamics = s.punchyDynamics,
+            fx = s.fx
+        )
+    }
+
+    fun storeAbSlot(slot: Char) {
+        val snapshot = currentSnapshot()
+        _uiState.update {
+            if (slot == 'A') it.copy(abSlotA = snapshot) else it.copy(abSlotB = snapshot)
+        }
+        reportStatus("A/B: slot $slot disimpan", isError = false)
+    }
+
+    fun setAbMorph(enabled: Boolean) {
+        _uiState.update { it.copy(abMorph = enabled) }
+    }
+
+    fun recallAbSlot(slot: Char) {
+        val target = if (slot == 'A') _uiState.value.abSlotA else _uiState.value.abSlotB
+        if (target == null) {
+            reportStatus("A/B: slot $slot belum disimpan", isError = true)
+            return
+        }
+        morphJob?.cancel()
+        _uiState.update { it.copy(abActive = slot) }
+        if (!_uiState.value.abMorph) {
+            applySnapshot(target)
+            reportStatus("A/B: slot $slot diterapkan instan", isError = false)
+            return
+        }
+        val from = currentSnapshot()
+        morphJob = viewModelScope.launch {
+            val steps = 18
+            for (step in 1..steps) {
+                applySnapshot(from.lerpTo(target, step.toFloat() / steps))
+                delay(16L)
+            }
+            reportStatus("A/B: morph ke slot $slot selesai", isError = false)
+        }
+    }
+
+    private fun applySnapshot(snapshot: DspSnapshot) {
+        _uiState.update {
+            it.copy(
+                eqGains = snapshot.eqGains,
+                preampDb = snapshot.preampDb,
+                masterVolumeDb = snapshot.masterVolumeDb,
+                eqBypass = snapshot.eqBypass,
+                mbc = snapshot.mbc,
+                limiter = snapshot.limiter,
+                punchyDynamics = snapshot.punchyDynamics,
+                fx = snapshot.fx
+            )
+        }
+        scheduleApply(immediate = true)
+    }
+
+    fun syncSpectrumLifecycle(eqVisible: Boolean, analyzerVisible: Boolean, foreground: Boolean = true) {
+        lastSpectrumVisibility = Triple(eqVisible, analyzerVisible, foreground)
+        val permissionGranted = hasRecordAudioPermission()
+        val shouldRun = foreground && permissionGranted && licenseManager.refresh().dspAllowed &&
+                (analyzerVisible || (eqVisible && _uiState.value.showEqSpectrumMeter))
+
+        if (shouldRun) {
+            startSpectrum()
+        } else {
+            stopSpectrum()
         }
     }
 
@@ -273,12 +483,12 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 eqGains = EqPresets.flatGains(),
                 preampDb = 0f,
                 eqBypass = false,
-                selectedPresetId = EqPresets.FLAT_ID,
+                selectedPresetId = "",
                 statusMessage = "EQ direset ke Flat (0.0 dB)",
                 statusIsError = false
             )
         }
-        repository.lastSelectedPresetId = EqPresets.FLAT_ID
+        repository.lastSelectedPresetId = ""
         scheduleApply()
     }
 
@@ -292,6 +502,23 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     fun updateLimiter(transform: (LimiterSettings) -> LimiterSettings) {
         _uiState.update { it.copy(limiter = transform(it.limiter).sanitized()) }
         scheduleApply()
+    }
+
+    fun updatePunchyDynamics(transform: (PunchyDynamicsSettings) -> PunchyDynamicsSettings) {
+        _uiState.update { it.copy(punchyDynamics = transform(it.punchyDynamics).sanitized()) }
+        scheduleApply()
+    }
+
+    fun togglePunchyDynamics() {
+        val next = !_uiState.value.punchyDynamics.enabled
+        _uiState.update {
+            it.copy(
+                punchyDynamics = it.punchyDynamics.copy(enabled = next).sanitized(),
+                statusMessage = if (next) "Punchy Dynamics aktif" else "Punchy Dynamics nonaktif",
+                statusIsError = false
+            )
+        }
+        scheduleApply(immediate = true)
     }
 
     // ---------- Rack 3: FX ----------
@@ -376,12 +603,12 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 presets = all,
-                selectedPresetId = EqPresets.FLAT_ID,
+                selectedPresetId = EqPresets.HOREG_ID,
                 statusMessage = "Preset ${selected.name} dihapus",
                 statusIsError = false
             )
         }
-        repository.lastSelectedPresetId = EqPresets.FLAT_ID
+        repository.lastSelectedPresetId = EqPresets.HOREG_ID
     }
 
     fun exportConfigJson(): String {
@@ -414,6 +641,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 eqBypass = settings.eq.bypass,
                 mbc = settings.mbc,
                 limiter = settings.limiter,
+                punchyDynamics = settings.punchyDynamics,
                 fx = settings.fx,
                 presets = all,
                 selectedPresetId = preset.id,
@@ -425,6 +653,16 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         repository.lastSelectedPresetId = preset.id
         scheduleApply(immediate = true)
         return true
+    }
+
+    fun toggleFloatingController(context: Context) {
+        val newState = !_uiState.value.floatingControllerEnabled
+        if (newState) {
+            context.startService(Intent(context, FloatingOverlayService::class.java))
+        } else {
+            context.stopService(Intent(context, FloatingOverlayService::class.java))
+        }
+        _uiState.update { it.copy(floatingControllerEnabled = newState) }
     }
 
     fun reportStatus(message: String, isError: Boolean) {
@@ -521,6 +759,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     // ---------- Internal ----------
 
     fun setMasterVolumeDb(value: Float) {
+        clipGuardTrimDb = 0f
         val clamped = value.takeIf { it.isFinite() }?.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB) ?: 0f
         _uiState.update { it.copy(masterVolumeDb = clamped) }
         scheduleApply()
@@ -535,7 +774,8 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         mbc = state.mbc,
         limiter = state.limiter,
         fx = state.fx,
-        masterVolumeDb = state.masterVolumeDb
+        masterVolumeDb = state.masterVolumeDb,
+        punchyDynamics = state.punchyDynamics
     ).sanitized()
 
     private fun scheduleApply(immediate: Boolean = false) {
@@ -553,6 +793,8 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         applyJob?.cancel()
+        morphJob?.cancel()
+        spatialJob?.cancel()
         deviceManager.stopListening()
         analyzer.stop()
         super.onCleared()

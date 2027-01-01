@@ -46,7 +46,7 @@ fun Rack4PresetScreen(
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        ActivityResultContracts.CreateDocument("application/*")
     ) { uri ->
         if (uri != null) {
             val json = pendingExportJson ?: viewModel.exportConfigJson()
@@ -121,6 +121,52 @@ fun Rack4PresetScreen(
                     enabled = state.autoSwitchDeviceProfiles,
                     accent = ConsolePalette.Gold,
                     onClick = { viewModel.setAutoSwitchProfiles(!state.autoSwitchDeviceProfiles) }
+                )
+            }
+        }
+
+        // Strip A/B Compare + Morph
+        ConsolePanelCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = ConsolePalette.Cyan.copy(alpha = 0.4f),
+            topColor = Color(0xFF101820),
+            bottomColor = Color(0xFF080C12),
+            contentPadding = 5.dp,
+            verticalSpacing = 0.dp
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "A/B COMPARE",
+                    color = ConsolePalette.Cyan,
+                    fontSize = 7.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                ConsoleActionButton(text = "SET A", accent = ConsolePalette.Cyan, onClick = { viewModel.storeAbSlot('A') })
+                ConsoleActionButton(
+                    text = "REC A",
+                    accent = if (state.abActive == 'A') ConsolePalette.Green else ConsolePalette.TextDim,
+                    onClick = { viewModel.recallAbSlot('A') },
+                    enabled = state.abSlotA != null
+                )
+                ConsoleActionButton(text = "SET B", accent = ConsolePalette.Gold, onClick = { viewModel.storeAbSlot('B') })
+                ConsoleActionButton(
+                    text = "REC B",
+                    accent = if (state.abActive == 'B') ConsolePalette.Green else ConsolePalette.TextDim,
+                    onClick = { viewModel.recallAbSlot('B') },
+                    enabled = state.abSlotB != null
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                TogglePill(
+                    text = if (state.abMorph) "MORPH 300ms" else "INSTANT",
+                    active = state.abMorph,
+                    accent = ConsolePalette.Cyan,
+                    onClick = { viewModel.setAbMorph(!state.abMorph) }
                 )
             }
         }
@@ -244,7 +290,7 @@ fun Rack4PresetScreen(
                                 .ifEmpty { "rafadsp-config" }
                                 .replace(Regex("[^A-Za-z0-9._-]+"), "_")
                             pendingExportJson = viewModel.exportConfigJson()
-                            createDocumentLauncher.launch("$name.json")
+                            createDocumentLauncher.launch("$name.rafadsp")
                         },
                         modifier = Modifier.weight(1f).height(24.dp)
                     )

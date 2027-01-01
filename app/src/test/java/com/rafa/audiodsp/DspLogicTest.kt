@@ -1,0 +1,183 @@
+package com.rafa.audiodsp
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DspLogicTest {
+
+    @Test
+    fun frequencies_iso30_terurut_dan_lengkap() {
+        assertEquals(30, Frequencies.BAND_COUNT)
+        assertEquals(30, Frequencies.iso30.size)
+        assertEquals(25f, Frequencies.iso30.first())
+        assertEquals(20000f, Frequencies.iso30.last())
+        for (i in 1 until Frequencies.iso30.size) {
+            assertTrue(Frequencies.iso30[i] > Frequencies.iso30[i - 1])
+        }
+        assertEquals("25", Frequencies.label(0))
+        assertEquals("31.5", Frequencies.label(1))
+        assertEquals("1K", Frequencies.label(16))
+        assertEquals("20K", Frequencies.label(29))
+        assertEquals("", Frequencies.label(99))
+        assertEquals(1000f, Frequencies.frequency(99))
+    }
+
+    @Test
+    fun eqSettings_normalizeGains_mengapit_dan_mengganti_nan() {
+        val input = List(30) { i ->
+            when (i) {
+                0 -> 99f
+                1 -> -99f
+                2 -> Float.NaN
+                else -> i.toFloat() - 10f
+            }
+        }
+        val result = EqSettings.normalizeGains(input)
+        assertEquals(30, result.size)
+        assertEquals(EQ_MAX_DB, result[0], 0.0001f)
+        assertEquals(EQ_MIN_DB, result[1], 0.0001f)
+        assertEquals(0f, result[2], 0.0001f)
+        assertEquals(-7f, result[3], 0.0001f)
+    }
+
+    @Test
+    fun dspSnapshot_lerpTo_ujung_dan_tengah() {
+        val low = DspSnapshot(
+            eqGains = List(30) { -6f },
+            preampDb = -3f,
+            masterVolumeDb = -12f,
+            eqBypass = false,
+            fx = FxSettings(bassBoost = 0f, virtualizer = 0f, balance = 0f)
+        )
+        val high = DspSnapshot(
+            eqGains = List(30) { 6f },
+            preampDb = 3f,
+            masterVolumeDb = 0f,
+            eqBypass = true,
+            fx = FxSettings(bassBoost = 100f, virtualizer = 100f, balance = 0f)
+        )
+
+        val start = low.lerpTo(high, 0f)
+        assertEquals(-6f, start.eqGains[0], 0.0001f)
+        assertEquals(-3f, start.preampDb, 0.0001f)
+        assertEquals(-12f, start.masterVolumeDb, 0.0001f)
+        assertFalse(start.eqBypass)
+
+        val mid = low.lerpTo(high, 0.5f)
+        assertEquals(0f, mid.eqGains[0], 0.0001f)
+        assertEquals(0f, mid.preampDb, 0.0001f)
+        assertEquals(-6f, mid.masterVolumeDb, 0.0001f)
+        assertEquals(50f, mid.fx.bassBoost, 0.0001f)
+        assertTrue(mid.eqBypass) // mode diskrit berganti di tengah
+
+        val end = low.lerpTo(high, 1f)
+        assertEquals(6f, end.eqGains[29], 0.0001f)
+        assertEquals(3f, end.preampDb, 0.0001f)
+        assertEquals(0f, end.masterVolumeDb, 0.0001f)
+        assertTrue(end.eqBypass)
+        assertEquals(100f, end.fx.bassBoost, 0.0001f)
+    }
+
+    @Test
+    fun licenseMac_cocok_dengan_salt_debug_fallback() {
+        // local.properties (salt produksi) tidak di-commit, jadi di sini
+        // BuildConfig.LICENSE_SALT bernilai fallback debug.
+        val deviceCode = "A1B2-C3D4"
+        val epochDay = java.time.LocalDate.of(2027, 12, 31).toEpochDay()
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply {
+            init(javax.crypto.spec.SecretKeySpec(BuildConfig.LICENSE_SALT.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+        }.doFinal("$deviceCode|$epochDay".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02X".format(it) }.take(8)
+        assertEquals("B90099F6", mac)
+    }
+
+    @Test
+    fun licenseState_dspAllowed_berdasarkan_status() {
+        assertTrue(LicenseState(status = LicenseStatus.TRIAL).dspAllowed)
+        assertTrue(LicenseState(status = LicenseStatus.ACTIVE).dspAllowed)
+        assertFalse(LicenseState(status = LicenseStatus.EXPIRED).dspAllowed)
+    }
+
+    @Test
+    fun dynamicsAntiClip_aktif_di_semua_preset() {
+        val limiter = LimiterSettings().sanitized()
+        val mbc = MbcSettings().sanitized()
+        assertTrue(limiter.enabled)
+        assertTrue(limiter.thresholdDb <= -3f)
+        assertTrue(limiter.ratio >= 10f)
+        assertTrue(limiter.attackMs <= 1f)
+        assertTrue(mbc.enabled)
+        assertTrue(mbc.thresholdDb <= -12f)
+    }
+
+    @Test
+    fun configJson_encode_decode_roundTrip() {
+        val settings = DspSettings(
+            eq = EqSettings(gains = List(30) { it.toFloat() - 10f }, preampDb = 2.5f, bypass = false),
+            mbc = MbcSettings(),
+            limiter = LimiterSettings(),
+            fx = FxSettings(bassBoost = 120f, virtualizer = 80f, balance = -10f),
+            masterVolumeDb = -3f,
+            punchyDynamics = PunchyDynamicsSettings()
+        ).sanitized()
+        val raw = ConfigJson.encode("  Horeg Test  ", settings)
+        val decoded = ConfigJson.decode(raw)
+        assertEquals("Horeg Test", decoded?.name)
+        assertEquals(settings.eq.gains, decoded?.settings?.eq?.gains)
+        assertEquals(2.5f, decoded?.settings?.eq?.preampDb ?: 0f, 0.0001f)
+        assertEquals(-3f, decoded?.settings?.masterVolumeDb ?: 0f, 0.0001f)
+        assertEquals(120f, decoded?.settings?.fx?.bassBoost ?: 0f, 0.0001f)
+        assertEquals(null, ConfigJson.decode("{invalid"))
+    }
+
+    @Test
+    fun builtIn_berisi_horeg_dan_gler_aman() {
+        assertEquals(2, EqPresets.builtIn.size)
+        val horeg = EqPresets.builtIn.first { it.id == EqPresets.HOREG_ID }
+        val gler = EqPresets.builtIn.first { it.id == EqPresets.GLER_ID }
+        assertEquals("Horeg Rafa Audio", horeg.name)
+        assertEquals("Gler Rafa Audio", gler.name)
+        listOf(horeg, gler).forEach { p ->
+            assertEquals(30, p.gains.size)
+            assertTrue("Sub-bass tidak boleh over: ${p.name}", p.gains.take(10).maxOrNull()!! <= 5f)
+            assertTrue("Preamp harus memberi headroom: ${p.name}", p.preampDb <= -5f)
+            assertTrue("BassBoost tidak boleh tumpang tindih: ${p.name}", p.bassBoost <= 150f)
+        }
+    }
+
+    @Test
+    fun quickPresetIds_tersedia_di_library() {
+        val ids = EqPresets.builtIn.map { it.id }.toSet()
+        DspForegroundService.QUICK_PRESETS.forEach { (id, _) ->
+            assertTrue("Quick preset id tidak ditemukan: $id", ids.contains(id))
+        }
+    }
+
+    @Test
+    fun updateChecker_isNewerVersion_hanya_signal_rilis_lebih_baru() {
+        assertTrue(UpdateChecker.isNewerVersion("v2.1.0", "2.0.0", 2))
+        assertTrue(UpdateChecker.isNewerVersion("2.0.1", "2.0.0", 2))
+        assertTrue(UpdateChecker.isNewerVersion("3", "2.0.0", 2))
+        assertFalse(UpdateChecker.isNewerVersion("v2.0.0", "2.0.0", 2))
+        assertFalse(UpdateChecker.isNewerVersion("v1.9.9", "2.0.0", 2))
+        assertFalse(UpdateChecker.isNewerVersion("", "2.0.0", 2))
+    }
+
+    @Test
+    fun spatialLfoPan_berputar_penuh_L_ke_R() {
+        assertEquals(0f, spatialLfoPan(0f, 0.2f), 0.001f)
+        assertEquals(100f, spatialLfoPan(1.25f, 0.2f), 0.001f) // kuarter periode => kanan penuh
+        assertEquals(0f, spatialLfoPan(2.5f, 0.2f), 0.001f)    // setengah periode => tengah
+        assertEquals(-100f, spatialLfoPan(3.75f, 0.2f), 0.001f) // tiga perempat => kiri penuh
+    }
+
+    @Test
+    fun roundDb_snap_setengah_dan_mengapit() {
+        assertEquals(0.5f, roundDb(0.4f), 0.0001f)
+        assertEquals(-1f, roundDb(-1.2f), 0.0001f)
+        assertEquals(EQ_MAX_DB, roundDb(99f), 0.0001f)
+        assertEquals(EQ_MIN_DB, roundDb(-99f), 0.0001f)
+    }
+}

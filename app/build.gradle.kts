@@ -18,8 +18,15 @@ fun secretProp(propKey: String, envKey: String): String? =
     localProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
         ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
 
-val licenseSalt = (secretProp("license.salt", "LICENSE_SALT")?.trim('"')?.trim('\'')
-    ?: "rafadsp-debug-local-activation")
+val licenseSaltRaw = secretProp("license.salt", "LICENSE_SALT")?.trim('"')?.trim('\'')
+val isReleaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+if (isReleaseBuild && licenseSaltRaw == null) {
+    throw GradleException(
+        "Build rilis memerlukan license.salt (local.properties) atau LICENSE_SALT (environment). " +
+            "Fallback salt debug tidak diizinkan untuk produksi."
+    )
+}
+val licenseSalt = (licenseSaltRaw ?: "rafadsp-debug-local-activation")
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
@@ -41,8 +48,8 @@ android {
         applicationId = "com.rafa.audiodsp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 6
+        versionName = "2.2.2"
         buildConfigField("String", "LICENSE_SALT", "\"$licenseSalt\"")
         buildConfigField("int", "TRIAL_DAYS", "7")
     }
@@ -60,7 +67,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 aktif hanya untuk rilis yang benar-benar ditandatangani;
+            // build rilis lokal tanpa keystore tetap bisa diuji tanpa obfuskasi.
+            isMinifyEnabled = hasReleaseSigning
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -86,6 +95,38 @@ android {
     }
 }
 
+tasks.register("bumpVersionPatch") {
+    doLast {
+        val file = file("build.gradle.kts")
+        var text = file.readText()
+        
+        // Regex untuk menemukan versionName (X.Y.Z)
+        val versionNameRegex = """versionName\s*=\s*"(\d+)\.(\d+)\.(\d+)"""".toRegex()
+        val match = versionNameRegex.find(text)
+        
+        if (match != null) {
+            val major = match.groupValues[1]
+            val minor = match.groupValues[2]
+            val patch = match.groupValues[3].toInt() + 1
+            val newVersionName = "$major.$minor.$patch"
+            text = text.replace(match.value, """versionName = "$newVersionName"""")
+            
+            // Regex untuk menemukan versionCode
+            val versionCodeRegex = """versionCode\s*=\s*(\d+)""".toRegex()
+            val matchCode = versionCodeRegex.find(text)
+            if (matchCode != null) {
+                val newVersionCode = matchCode.groupValues[1].toInt() + 1
+                text = text.replace(matchCode.value, """versionCode = $newVersionCode""")
+            }
+            
+            file.writeText(text)
+            println("Versi berhasil dinaikkan ke: $newVersionName (Code: ${matchCode?.groupValues?.get(1)?.toInt()?.plus(1)})")
+        } else {
+            println("Gagal menemukan format versionName di build.gradle.kts")
+        }
+    }
+}
+
 dependencies {
     // Compose BOM
     val composeBom = platform("androidx.compose:compose-bom:2024.05.00")
@@ -106,4 +147,8 @@ dependencies {
     
     // Debugging UI
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Unit test logika murni (JVM lokal)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

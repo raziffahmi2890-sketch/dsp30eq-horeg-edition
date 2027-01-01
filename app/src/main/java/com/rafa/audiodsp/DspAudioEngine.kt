@@ -6,7 +6,9 @@ import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Virtualizer
 import android.os.Build
 import androidx.annotation.RequiresApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
@@ -34,6 +36,13 @@ class DspAudioEngine private constructor() {
 
     private val _state = MutableStateFlow(EngineState())
     val state: StateFlow<EngineState> = _state
+    private val _externalApplyEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val externalApplyEvents: SharedFlow<Unit> = _externalApplyEvents
+
+    /** Dipanggil layanan saat preset diterapkan dari notifikasi agar UiState tersinkron. */
+    fun notifyExternalApply() {
+        _externalApplyEvents.tryEmit(Unit)
+    }
 
     /**
      * Inisialisasi global output DSP pada audio session 0.
@@ -177,6 +186,27 @@ class DspAudioEngine private constructor() {
         apply(currentSettings.copy(eq = currentSettings.eq.copy(gains = gains)))
     }
 
+    /** Modulasi cepat input gain L/R untuk efek rotasi 8D tanpa menulis ulang seluruh band. */
+    @Synchronized
+    fun setSpatialPan(pan: Float) {
+        val dp = dynamicsProcessing ?: return
+        val s = currentSettings
+        val balance = pan.coerceIn(-100f, 100f) / 100f
+        val leftTrim = if (balance > 0f) -SPATIAL_MAX_DB * balance else 0f
+        val rightTrim = if (balance < 0f) SPATIAL_MAX_DB * balance else 0f
+        val preampBase = if (s.eq.bypass) 0f else s.eq.preampDb
+        val leftInput = (preampBase + leftTrim).coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
+        val rightInput = (preampBase + rightTrim).coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { dp.setInputGainbyChannel(0, leftInput) }
+            runCatching { dp.setInputGainbyChannel(1, rightInput) }
+        }
+    }
+
+    /** Snapshot pengaturan aktif untuk sinkronisasi UI setelah perubahan dari notifikasi. */
+    @Synchronized
+    fun settingsSnapshot(): DspSettings = currentSettings
+
     /** Memperbarui informasi format output & perangkat aktif. */
     @Synchronized
     fun refreshOutputInfo() {
@@ -279,21 +309,38 @@ class DspAudioEngine private constructor() {
                 hadError = true
             }
 
+            val punchy = settings.punchyDynamics.sanitized()
+            val mbcBand0 = if (punchy.enabled) punchy.band0 else settings.mbc.band0
+            val mbcMidHigh = if (punchy.enabled) punchy.midHigh else settings.mbc.midHigh
+            val mbcEnabled = if (punchy.enabled) true else settings.mbc.enabled
+            val limiterActive = if (punchy.enabled) punchy.limiter else settings.limiter
+
             try {
                 val mbc = dp.getMbcByChannelIndex(channel)
                 if (mbc != null && mbc.isInUse) {
-                    mbc.isEnabled = settings.mbc.enabled
+                    mbc.isEnabled = mbcEnabled
                     val bands = mbc.bandCount
                     if (bands > 0) {
                         for (index in 0 until bands) {
                             val band = mbc.getBand(index) ?: continue
                             val freq = mbcFrequency(index, bands)
+                            val bandSettings = if (index == 0) mbcBand0 else mbcMidHigh
                             band.cutoffFrequency = freq
-                            band.attackTime = settings.mbc.attackMs
-                            band.releaseTime = settings.mbc.releaseMs
-                            band.ratio = settings.mbc.ratio
-                            band.threshold = settings.mbc.thresholdDb
-                            band.kneeWidth = settings.mbc.kneeDb
+                            if (bandSettings != null) {
+                                band.attackTime = bandSettings.attackMs
+                                band.releaseTime = bandSettings.releaseMs
+                                band.ratio = bandSettings.ratio
+                                band.threshold = bandSettings.thresholdDb
+                                band.kneeWidth = bandSettings.kneeDb
+                                band.preGain = bandSettings.preGainDb
+                            } else {
+                                band.attackTime = settings.mbc.attackMs
+                                band.releaseTime = settings.mbc.releaseMs
+                                band.ratio = settings.mbc.ratio
+                                band.threshold = settings.mbc.thresholdDb
+                                band.kneeWidth = settings.mbc.kneeDb
+                                band.preGain = settings.mbc.preGainDb
+                            }
                             band.isEnabled = true
                             mbc.setBand(index, band)
                         }
@@ -308,13 +355,13 @@ class DspAudioEngine private constructor() {
                 val limiter = dp.getLimiterByChannelIndex(channel)
                 if (limiter != null && limiter.isInUse) {
                     limiter.isEnabled = true
-                    limiter.attackTime = settings.limiter.attackMs
-                    limiter.releaseTime = settings.limiter.releaseMs
-                    limiter.ratio = if (settings.limiter.enabled) settings.limiter.ratio else 1f
+                    limiter.attackTime = limiterActive.attackMs
+                    limiter.releaseTime = limiterActive.releaseMs
+                    limiter.ratio = if (limiterActive.enabled) limiterActive.ratio else 1f
                     // Saat limiter dimatikan user, naikkan threshold agar tidak menekan sinyal,
                     // tapi postGain tetap dipakai sebagai Master Output nyata.
-                    limiter.threshold = if (settings.limiter.enabled) {
-                        settings.limiter.thresholdDb
+                    limiter.threshold = if (limiterActive.enabled) {
+                        limiterActive.thresholdDb
                     } else {
                         LIMITER_BYPASS_THRESHOLD_DB
                     }
@@ -428,6 +475,7 @@ class DspAudioEngine private constructor() {
     companion object {
         private const val CHANNEL_COUNT = 2
         private const val BALANCE_MAX_DB = 6f
+        private const val SPATIAL_MAX_DB = 10f
         private const val LIMITER_BYPASS_THRESHOLD_DB = 0f
 
         @Volatile

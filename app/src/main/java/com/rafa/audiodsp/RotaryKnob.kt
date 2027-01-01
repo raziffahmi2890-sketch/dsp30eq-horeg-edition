@@ -1,5 +1,8 @@
 package com.rafa.audiodsp
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -24,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,9 +63,26 @@ internal fun RotaryKnob(
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnReset by rememberUpdatedState(onReset)
     var dragging by remember { mutableStateOf(false) }
-    val fraction = if (valueRange.endInclusive > valueRange.start) {
+    var continuousFraction by remember { mutableStateOf<Float?>(null) }
+    val targetFraction = if (valueRange.endInclusive > valueRange.start) {
         ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
     } else 0f
+    // Saat di-drag gunakan fraksi kontinu agar putaran jarum halus tanpa patah-patah antar step;
+    // saat dilepas atau di-reset, spring meredam gerakan menuju nilai akhir.
+    val fraction by animateFloatAsState(
+        targetValue = if (dragging) (continuousFraction ?: targetFraction) else targetFraction,
+        animationSpec = if (dragging) {
+            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1400f)
+        } else {
+            spring(dampingRatio = 0.86f, stiffness = 520f)
+        },
+        label = "knobFraction"
+    )
+    val dragGlow by animateFloatAsState(
+        targetValue = if (dragging) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f),
+        label = "knobDragGlow"
+    )
     val zeroFraction = if (centerZero && valueRange.start < 0f && valueRange.endInclusive > 0f) {
         -valueRange.start / (valueRange.endInclusive - valueRange.start)
     } else 0f
@@ -77,7 +99,7 @@ internal fun RotaryKnob(
                 .pointerInput(enabled, valueRange.start, valueRange.endInclusive, step) {
                     if (!enabled) return@pointerInput
                     val range = valueRange.endInclusive - valueRange.start
-                    val fullDragPx = 180.dp.toPx().coerceAtLeast(1f)
+                    val fullDragPx = 190.dp.toPx().coerceAtLeast(1f)
                     var lastTap = 0L
 
                     awaitEachGesture {
@@ -87,6 +109,9 @@ internal fun RotaryKnob(
                         var lastUptime = down.uptimeMillis
                         var moved = 0f
                         var accumulator = currentValue
+                        continuousFraction = if (range > 0f) {
+                            ((accumulator - valueRange.start) / range).coerceIn(0f, 1f)
+                        } else 0f
                         dragging = true
 
                         while (true) {
@@ -96,9 +121,10 @@ internal fun RotaryKnob(
                             moved += kotlin.math.abs(dy)
                             lastY = change.position.y
                             lastUptime = change.uptimeMillis
-                            if (kotlin.math.abs(dy) > 0.1f) {
+                            if (kotlin.math.abs(dy) > 0.05f && range > 0f) {
                                 accumulator = (accumulator + (dy / fullDragPx) * range)
                                     .coerceIn(valueRange.start, valueRange.endInclusive)
+                                continuousFraction = ((accumulator - valueRange.start) / range).coerceIn(0f, 1f)
                                 val snapped = if (step > 0f) {
                                     (accumulator / step).roundToInt() * step
                                 } else accumulator
@@ -108,6 +134,7 @@ internal fun RotaryKnob(
                             if (!change.pressed) break
                         }
                         dragging = false
+                        continuousFraction = null
 
                         if (moved < 6.dp.toPx()) {
                             if (lastUptime - lastTap < 320L) {
@@ -168,10 +195,21 @@ internal fun RotaryKnob(
                 style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Arc aktif
+            // Arc aktif + halo halus saat di-drag
             val arcStart = if (centerZero) minOf(zeroFraction, fraction) else 0f
             val arcSweep = if (centerZero) kotlin.math.abs(fraction - zeroFraction) else fraction
             if (arcSweep > 0.001f) {
+                if (dragGlow > 0.01f) {
+                    drawArc(
+                        color = lineColor.copy(alpha = 0.24f * dragGlow),
+                        startAngle = KNOB_START_ANGLE + KNOB_SWEEP_ANGLE * arcStart,
+                        sweepAngle = KNOB_SWEEP_ANGLE * arcSweep,
+                        useCenter = false,
+                        topLeft = Offset(cx - arcRadius, cy - arcRadius),
+                        size = androidx.compose.ui.geometry.Size(arcRadius * 2f, arcRadius * 2f),
+                        style = Stroke(width = 6.5.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
                 drawArc(
                     color = lineColor,
                     startAngle = KNOB_START_ANGLE + KNOB_SWEEP_ANGLE * arcStart,
@@ -195,7 +233,7 @@ internal fun RotaryKnob(
                 center = Offset(cx, cy)
             )
             drawCircle(
-                color = if (enabled) lineColor.copy(alpha = 0.55f) else Color(0xFF3A4152),
+                color = if (enabled) lineColor.copy(alpha = 0.55f + 0.35f * dragGlow) else Color(0xFF3A4152),
                 radius = bodyRadius,
                 center = Offset(cx, cy),
                 style = Stroke(width = 1.2.dp.toPx())
@@ -217,9 +255,9 @@ internal fun RotaryKnob(
                 cap = StrokeCap.Round
             )
             drawCircle(color = lineColor, radius = 2.2.dp.toPx(), center = Offset(cx, cy))
-            if (dragging) {
+            if (dragGlow > 0.01f) {
                 drawCircle(
-                    color = lineColor.copy(alpha = 0.16f),
+                    color = lineColor.copy(alpha = 0.16f * dragGlow),
                     radius = bodyRadius * 1.12f,
                     center = Offset(cx, cy)
                 )
@@ -231,12 +269,13 @@ internal fun RotaryKnob(
             fontSize = 6.5.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            maxLines = 1,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 14.dp),
+                .heightIn(min = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -245,7 +284,8 @@ internal fun RotaryKnob(
                 fontSize = 7.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                maxLines = 1,
+                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
             )
         }
     }
