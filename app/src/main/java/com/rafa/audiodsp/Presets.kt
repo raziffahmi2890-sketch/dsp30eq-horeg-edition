@@ -33,6 +33,7 @@ data class EqPreset(
 /** Preset bawaan untuk 30 band ISO 1/3-oktaf. */
 object EqPresets {
     const val BAND_COUNT = Frequencies.BAND_COUNT
+    const val SET_RAFA_ID = "builtin:set_rafa"
     const val HOREG_ID = "builtin:horeg"
     const val GLER_ID = "builtin:gler"
     const val BASS_HARMONI_ID = "builtin:bass_harmoni"
@@ -62,6 +63,17 @@ object EqPresets {
     }
 
     fun flatGains(): List<Float> = List(BAND_COUNT) { 0f }
+
+    /** SET RAFA: Default factory preset pilihan utama. */
+    val setRafa: EqPreset = preset(
+        "set_rafa", "SET RAFA",
+        2f, 3f, 3.5f, 4f, 4.5f, 5f, 4f, 3f, 2f, 1f,
+        0.5f, 0f, 0.5f, 1f, 1.5f, 2f, 2f, 1.5f, 1f, 0.5f,
+        0.5f, 0.5f, 0f, 0f, -0.5f, -0.5f, -1f, -1f, -1.5f, -1.5f,
+        preampDb = -6f,
+        bassBoost = 120f,
+        virtualizer = 150f
+    )
 
     /** Horeg lembut di sub-bass, nendang di 63–125 Hz, tetap jernih & anti-over. */
     val horeg: EqPreset = preset(
@@ -109,7 +121,7 @@ object EqPresets {
         balance = 0f
     )
 
-    val builtIn: List<EqPreset> = listOf(horeg, gler, bassHarmoni, hiResMewah)
+    val builtIn: List<EqPreset> = listOf(setRafa, horeg, gler, bassHarmoni, hiResMewah)
 }
 
 /** Serialisasi konfigurasi lengkap (EQ, MBC, Limiter, FX) ke JSON untuk SAF. */

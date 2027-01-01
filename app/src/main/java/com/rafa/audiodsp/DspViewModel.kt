@@ -33,7 +33,7 @@ data class UiState(
     val fx: FxSettings = FxSettings(),
     val engineMode: EngineMode = EngineMode.SYSTEM_GLOBAL,
     val presets: List<EqPreset> = EqPresets.builtIn,
-    val selectedPresetId: String = EqPresets.HOREG_ID,
+    val selectedPresetId: String = EqPresets.SET_RAFA_ID,
     val presetName: String = "",
     val statusMessage: String? = null,
     val statusIsError: Boolean = false,
@@ -82,7 +82,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         val userPresets = repository.loadUserPresets()
         val allPresets = EqPresets.builtIn + userPresets
         val savedId = repository.lastSelectedPresetId
-        val initialPreset = allPresets.firstOrNull { it.id == savedId } ?: EqPresets.horeg
+        val initialPreset = allPresets.firstOrNull { it.id == savedId } ?: EqPresets.setRafa
         val activeType = deviceManager.activeDeviceType
         _uiState.update {
             it.copy(
@@ -90,7 +90,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 selectedPresetId = if (savedId != null && allPresets.any { p -> p.id == savedId }) {
                     savedId
                 } else {
-                    EqPresets.HOREG_ID
+                    EqPresets.SET_RAFA_ID
                 },
                 eqGains = initialPreset.gains,
                 preampDb = initialPreset.preampDb,
@@ -617,12 +617,12 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 presets = all,
-                selectedPresetId = EqPresets.HOREG_ID,
+                selectedPresetId = EqPresets.SET_RAFA_ID,
                 statusMessage = "Preset ${selected.name} dihapus",
                 statusIsError = false
             )
         }
-        repository.lastSelectedPresetId = EqPresets.HOREG_ID
+        repository.lastSelectedPresetId = EqPresets.SET_RAFA_ID
     }
 
     fun exportConfigJson(): String {

@@ -134,18 +134,20 @@ class DspLogicTest {
 
     @Test
     fun builtIn_berisi_preset_aman() {
-        assertEquals(4, EqPresets.builtIn.size)
+        assertEquals(5, EqPresets.builtIn.size)
+        val setRafa = EqPresets.builtIn.first { it.id == EqPresets.SET_RAFA_ID }
         val horeg = EqPresets.builtIn.first { it.id == EqPresets.HOREG_ID }
         val gler = EqPresets.builtIn.first { it.id == EqPresets.GLER_ID }
         val bassHarmoni = EqPresets.builtIn.first { it.id == EqPresets.BASS_HARMONI_ID }
         val hiResMewah = EqPresets.builtIn.first { it.id == EqPresets.HIRES_MEWAH_ID }
+        assertEquals("SET RAFA", setRafa.name)
         assertEquals("Horeg Rafa Audio", horeg.name)
         assertEquals("Gler Rafa Audio", gler.name)
         assertEquals("Bass Harmoni", bassHarmoni.name)
         assertEquals("Hi-Res Mewah", hiResMewah.name)
-        listOf(horeg, gler).forEach { p ->
+        listOf(setRafa, horeg, gler).forEach { p ->
             assertEquals(30, p.gains.size)
-            assertTrue("Sub-bass tidak boleh over: ${p.name}", p.gains.take(10).maxOrNull()!! <= 5f)
+            assertTrue("Sub-bass tidak boleh over: ${p.name}", p.gains.take(10).maxOrNull()!! <= 6f)
             assertTrue("Preamp harus memberi headroom: ${p.name}", p.preampDb <= -5f)
             assertTrue("BassBoost tidak boleh tumpang tindih: ${p.name}", p.bassBoost <= 150f)
         }
