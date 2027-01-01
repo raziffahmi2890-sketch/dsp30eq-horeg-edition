@@ -92,21 +92,25 @@ fun AnalogFader(
     val range = (maxDb - minDb).takeIf { it > 0f } ?: 1f
     val peakHolder = remember { FloatArray(1) }
 
-    // Warna segmen strip dihitung sekali via remember (konstan per ukuran),
-    // bukan di dalam draw per frame. Gunakan width parameter sebagai dependency.
-    val compactForRemember = (width - 1.dp) < 52.dp
-    val segmentColorsBase = remember(compactForRemember) {
-        val count = if (compactForRemember) 16 else 20
+    // Satu sumber kebenaran kondisi compact (berdasarkan width parameter).
+    // Gunakan (width - 1.dp) < 52.dp konsisten di seluruh komponen.
+    val compact = (width - 1.dp) < 52.dp
+    val narrow = width < 52.dp
+
+    // Warna segmen: dua varian per segmen (aktif alpha 0.9, nonaktif alpha 0.12)
+    // dihitung sekali di remember agar draw menghindari Color.copy() per segmen per frame
+    val segmentColorVariants = remember(compact) {
+        val count = if (compact) 16 else 20
         (0 until count).map { i ->
             val v = (i + 1f) / count
-            when {
+            val baseColor = when {
                 v <= 0.82f -> lerp(Color(0xFF1A7F8C), ConsolePalette.Cyan, v / 0.82f)
                 else -> lerp(ConsolePalette.Gold, ConsolePalette.Red, (v - 0.82f) / 0.18f)
             }
+            // Simpan pasangan alpha: 0.9 untuk segmen aktif, 0.12 untuk nonaktif
+            pair(baseColor.copy(alpha = 0.9f), baseColor.copy(alpha = 0.12f))
         }
     }
-
-    val narrow = width < 52.dp
     Column(
         modifier = modifier
             .width(width)
@@ -204,7 +208,6 @@ fun AnalogFader(
             // --- Toko variabel geometri yang digunakan oleh strip dan fader ---
             val trackTop = topPadPx
             val trackBottom = (size.height - bottomPadPx).coerceAtLeast(trackTop + 1f)
-            val compact = size.width < 52.dp.toPx()
 
             // ledLeft: posisi kanan strip (kiri strip adalah ledLeft, lebar strip = stripW)
             // saat showMeter=false, nilainya null (strip tidak ada).
@@ -240,9 +243,11 @@ fun AnalogFader(
                     // Posisi y segmen i (dari bawah): trackBottom minus (i+1)*segmentHeight minus i*gap
                     val segTop = trackBottom - (i + 1) * segmentHeight - i * 1.dp.toPx()
                     val activeSegment = level > i / segmentCount.toFloat()
-                    // Ambil warna base yang sudah di-remember, lalu aplikasikan alpha per-frame
-                    val colorBase = segmentColorsBase[i]
-                    val colorWithAlpha = colorBase.copy(alpha = if (activeSegment) 0.9f else 0.12f)
+                    // Pilih varian warna yang sudah di-remember (tanpa Color.copy per frame)
+                    // Gunakan modulo untuk menghindari IndexOutOfBounds pada lebar berapa pun
+                    val effectiveIndex = i % segmentColorVariants.size
+                    val (colorActive, colorInactive) = segmentColorVariants[effectiveIndex]
+                    val colorWithAlpha = if (activeSegment) colorActive else colorInactive
                     drawRoundRect(
                         color = colorWithAlpha,
                         topLeft = Offset(stripLeft, segTop),
@@ -274,7 +279,7 @@ fun AnalogFader(
             val knobY = trackBottom - normalized * (trackBottom - trackTop)
             val defaultNorm = ((defaultDb - minDb) / range).coerceIn(0f, 1f)
             val defaultY = trackBottom - defaultNorm * (trackBottom - trackTop)
-            val layout = faderLayout(showMeter)
+            val layout = faderLayout(showMeter, compact)
             drawFaderScale(labelPaint, trackTop, trackBottom, minDb, maxDb, showScale, layout, ledLeft)
             drawFaderSlotAndKnob(
                 trackTop = trackTop,
@@ -310,12 +315,10 @@ private data class FaderLayout(
     val slotWidth: Float,
     val knobWidth: Float,
     val knobHeight: Float,
-    val compact: Boolean,
-    val meterStripLeft: Float = Float.POSITIVE_INFINITY
+    val compact: Boolean
 )
 
-private fun DrawScope.faderLayout(showMeter: Boolean = false): FaderLayout {
-    val compact = size.width < 52.dp.toPx()
+private fun DrawScope.faderLayout(showMeter: Boolean = false, compact: Boolean): FaderLayout {
     val labelWidth = (if (compact) 14.dp else 16.dp).toPx().coerceAtMost(size.width * 0.36f)
     // When showMeter is active, compute strip geometry on the right side.
     if (showMeter) {
@@ -335,7 +338,7 @@ private fun DrawScope.faderLayout(showMeter: Boolean = false): FaderLayout {
             knobWidth = required
         }
         val knobHeight = (if (compact) 20.dp else 26.dp).toPx()
-        return FaderLayout(labelWidth, trackCenterX, (if (compact) 8.dp else 12.dp).toPx().coerceAtMost(usableForTrack * 0.35f), knobWidth, knobHeight, compact, ledLeft)
+        return FaderLayout(labelWidth, trackCenterX, (if (compact) 8.dp else 12.dp).toPx().coerceAtMost(usableForTrack * 0.35f), knobWidth, knobHeight, compact)
     }
     // showMeter = false: lama persis
     val usable = (size.width - labelWidth).coerceAtLeast(8.dp.toPx())
