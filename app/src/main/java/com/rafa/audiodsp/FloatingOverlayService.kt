@@ -94,6 +94,7 @@ class FloatingOverlayService : Service() {
                 .clickable {
                     val engine = DspAudioEngine.getInstance()
                     engine.setEnabled(!engine.state.value.isEnabled)
+                    DspForegroundService.updateNotification(this@FloatingOverlayService)
                 },
             contentAlignment = Alignment.Center
         ) {
