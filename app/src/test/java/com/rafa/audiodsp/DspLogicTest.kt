@@ -133,18 +133,23 @@ class DspLogicTest {
     }
 
     @Test
-    fun builtIn_berisi_horeg_dan_gler_aman() {
-        assertEquals(2, EqPresets.builtIn.size)
+    fun builtIn_berisi_horeg_gler_dan_bass_harmoni_aman() {
+        assertEquals(3, EqPresets.builtIn.size)
         val horeg = EqPresets.builtIn.first { it.id == EqPresets.HOREG_ID }
         val gler = EqPresets.builtIn.first { it.id == EqPresets.GLER_ID }
+        val bassHarmoni = EqPresets.builtIn.first { it.id == EqPresets.BASS_HARMONI_ID }
         assertEquals("Horeg Rafa Audio", horeg.name)
         assertEquals("Gler Rafa Audio", gler.name)
+        assertEquals("Bass Harmoni", bassHarmoni.name)
         listOf(horeg, gler).forEach { p ->
             assertEquals(30, p.gains.size)
             assertTrue("Sub-bass tidak boleh over: ${p.name}", p.gains.take(10).maxOrNull()!! <= 5f)
             assertTrue("Preamp harus memberi headroom: ${p.name}", p.preampDb <= -5f)
             assertTrue("BassBoost tidak boleh tumpang tindih: ${p.name}", p.bassBoost <= 150f)
         }
+        assertEquals(30, bassHarmoni.gains.size)
+        assertTrue("Bass Harmoni perlu preamp headroom", bassHarmoni.preampDb <= -7f)
+        assertTrue("Treble Bass Harmoni harus lembut", bassHarmoni.gains.takeLast(6).maxOrNull()!! <= -1.5f)
     }
 
     @Test

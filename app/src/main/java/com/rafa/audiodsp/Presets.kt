@@ -35,6 +35,7 @@ object EqPresets {
     const val BAND_COUNT = Frequencies.BAND_COUNT
     const val HOREG_ID = "builtin:horeg"
     const val GLER_ID = "builtin:gler"
+    const val BASS_HARMONI_ID = "builtin:bass_harmoni"
 
     private fun preset(
         id: String,
@@ -83,7 +84,19 @@ object EqPresets {
         virtualizer = 180f
     )
 
-    val builtIn: List<EqPreset> = listOf(horeg, gler)
+    /** Bass menggelegar, vokal & instrumen tetap terbuka, treble halus. */
+    val bassHarmoni: EqPreset = preset(
+        "bass_harmoni", "Bass Harmoni",
+        4.5f, 5.5f, 6.5f, 6f, 5f, 4f, 3f, 2f, 1f, 0f,
+        -0.5f, 0f, 0.5f, 1f, 1.5f, 2f, 2f, 1.5f, 1f, 0.5f,
+        0.5f, 0f, -0.5f, -1f, -1.5f, -2f, -2.5f, -2.5f, -3f, -3f,
+        preampDb = -7f,
+        bassBoost = 150f,
+        virtualizer = 120f,
+        balance = 0f
+    )
+
+    val builtIn: List<EqPreset> = listOf(horeg, gler, bassHarmoni)
 }
 
 /** Serialisasi konfigurasi lengkap (EQ, MBC, Limiter, FX) ke JSON untuk SAF. */
