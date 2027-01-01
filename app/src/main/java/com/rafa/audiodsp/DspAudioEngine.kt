@@ -197,8 +197,10 @@ class DspAudioEngine private constructor() {
         val preampBase = if (s.eq.bypass) 0f else s.eq.preampDb
         val leftInput = (preampBase + leftTrim).coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
         val rightInput = (preampBase + rightTrim).coerceIn(ENGINE_MIN_GAIN_DB, ENGINE_MAX_GAIN_DB)
-        runCatching { dp.setInputGainbyChannel(0, leftInput) }
-        runCatching { dp.setInputGainbyChannel(1, rightInput) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { dp.setInputGainbyChannel(0, leftInput) }
+            runCatching { dp.setInputGainbyChannel(1, rightInput) }
+        }
     }
 
     /** Snapshot pengaturan aktif untuk sinkronisasi UI setelah perubahan dari notifikasi. */
