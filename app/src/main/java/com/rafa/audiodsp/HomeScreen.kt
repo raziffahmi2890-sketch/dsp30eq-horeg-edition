@@ -79,7 +79,7 @@ fun DspHomeScreen(viewModel: DspViewModel) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> {
                     viewModel.refreshFromEngine()
                     foreground = true
                     hasRecordAudioPermission = ContextCompat.checkSelfPermission(
