@@ -48,8 +48,8 @@ android {
         applicationId = "com.rafa.audiodsp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.2.1"
+        versionCode = 6
+        versionName = "2.2.2"
         buildConfigField("String", "LICENSE_SALT", "\"$licenseSalt\"")
         buildConfigField("int", "TRIAL_DAYS", "7")
     }
@@ -92,6 +92,38 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+}
+
+tasks.register("bumpVersionPatch") {
+    doLast {
+        val file = file("build.gradle.kts")
+        var text = file.readText()
+        
+        // Regex untuk menemukan versionName (X.Y.Z)
+        val versionNameRegex = """versionName\s*=\s*"(\d+)\.(\d+)\.(\d+)"""".toRegex()
+        val match = versionNameRegex.find(text)
+        
+        if (match != null) {
+            val major = match.groupValues[1]
+            val minor = match.groupValues[2]
+            val patch = match.groupValues[3].toInt() + 1
+            val newVersionName = "$major.$minor.$patch"
+            text = text.replace(match.value, """versionName = "$newVersionName"""")
+            
+            // Regex untuk menemukan versionCode
+            val versionCodeRegex = """versionCode\s*=\s*(\d+)""".toRegex()
+            val matchCode = versionCodeRegex.find(text)
+            if (matchCode != null) {
+                val newVersionCode = matchCode.groupValues[1].toInt() + 1
+                text = text.replace(matchCode.value, """versionCode = $newVersionCode""")
+            }
+            
+            file.writeText(text)
+            println("Versi berhasil dinaikkan ke: $newVersionName (Code: ${matchCode?.groupValues?.get(1)?.toInt()?.plus(1)})")
+        } else {
+            println("Gagal menemukan format versionName di build.gradle.kts")
+        }
     }
 }
 
