@@ -242,7 +242,7 @@ data class DspSettings(
     val mbc: MbcSettings = MbcSettings(),
     val limiter: LimiterSettings = LimiterSettings(),
     val fx: FxSettings = FxSettings(),
-    val masterVolumeDb: Float = 0f,
+    val masterVolumeDb: Float = -1.5f,
     val punchyDynamics: PunchyDynamicsSettings = PunchyDynamicsSettings()
 ) {
     fun sanitized(): DspSettings = copy(
@@ -250,7 +250,7 @@ data class DspSettings(
         mbc = mbc.sanitized(),
         limiter = limiter.sanitized(),
         fx = fx.sanitized(),
-        masterVolumeDb = masterVolumeDb.sanitizeIn(MASTER_MIN_DB..MASTER_MAX_DB, 0f),
+        masterVolumeDb = masterVolumeDb.sanitizeIn(MASTER_MIN_DB..MASTER_MAX_DB, -1.5f),
         punchyDynamics = punchyDynamics.sanitized()
     )
 }

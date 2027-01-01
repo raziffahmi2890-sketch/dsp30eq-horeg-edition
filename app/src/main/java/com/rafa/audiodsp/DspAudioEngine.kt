@@ -266,7 +266,7 @@ class DspAudioEngine private constructor() {
         val dp = dynamicsProcessing ?: return
         var hadError = false
 
-        // Pre-Amp (EQ) + Balance (FX) sebagai input gain per channel.
+        // Studio chain: input staging (preamp/balance) → EQ 30-band → MBC → limiter → master output.
         // Master Output adalah fader terpisah yang benar-benar mengontrol output (post-gain limiter).
         val balance = if (settings.fx.bypass) 0f else settings.fx.balance / 100f
         val leftTrim = if (balance > 0f) -BALANCE_MAX_DB * balance else 0f
@@ -277,6 +277,9 @@ class DspAudioEngine private constructor() {
         val masterVolumeDb = settings.masterVolumeDb.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB)
 
         val gains = EqSettings.normalizeGains(settings.eq.gains)
+        runCatching {
+            NativePeakingIir.updateGains(gains.toFloatArray(), 48000f)
+        }
         for (channel in 0 until CHANNEL_COUNT) {
             val channelInput = if (channel == 0) leftInput else rightInput
             try {

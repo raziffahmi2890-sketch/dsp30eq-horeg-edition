@@ -68,9 +68,10 @@ class SpectrumAnalyzer {
                         if (absSample > samplePeak) samplePeak = absSample
                     }
                     val rms = sqrt(sum / waveform.size).toFloat().coerceIn(0f, 1f)
-                    val peakSample = samplePeak.coerceIn(0f, 1f)
+                    val gatedPeak = if (rms < 0.025f) 0f else ((samplePeak - 0.08f) / 0.92f).coerceIn(0f, 1f)
+                    val peakSample = gatedPeak
                     _state.update { current ->
-                        val newPeak = max(rms, current.peak * 0.94f)
+                        val newPeak = max(rms * 0.75f, current.peak * 0.82f)
                         current.copy(level = rms, peak = newPeak, instantPeak = peakSample)
                     }
                 }
@@ -131,7 +132,8 @@ class SpectrumAnalyzer {
                             val combined = magnitude * (1f - lowWeight) + centerMag * lowWeight
                             val raw = (combined / FFT_MAGNITUDE_SCALE).coerceIn(0f, 1f)
                             val previous = smoothed[band]
-                            val next = max(raw, previous * 0.74f)
+                            val gatedRaw = if (raw < 0.015f) 0f else ((raw - 0.015f) / 0.985f).coerceIn(0f, 1f)
+                            val next = max(gatedRaw, previous * 0.58f)
                             smoothed[band] = next
                             bands[band] = next
                         }
@@ -191,6 +193,6 @@ class SpectrumAnalyzer {
         const val MIN_FREQ = 25f
         const val MAX_FREQ = 20000f
         const val DEFAULT_SAMPLE_RATE_MHZ = 44_100_000
-        const val FFT_MAGNITUDE_SCALE = 128f
+        const val FFT_MAGNITUDE_SCALE = 170f
     }
 }
