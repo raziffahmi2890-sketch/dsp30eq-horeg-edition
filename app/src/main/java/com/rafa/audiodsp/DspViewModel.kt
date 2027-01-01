@@ -31,6 +31,7 @@ data class UiState(
     val limiter: LimiterSettings = LimiterSettings(),
     val punchyDynamics: PunchyDynamicsSettings = PunchyDynamicsSettings(),
     val fx: FxSettings = FxSettings(),
+    val engineMode: EngineMode = EngineMode.SYSTEM_GLOBAL,
     val presets: List<EqPreset> = EqPresets.builtIn,
     val selectedPresetId: String = EqPresets.HOREG_ID,
     val presetName: String = "",
@@ -295,6 +296,12 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     fun setClipGuardEnabled(enabled: Boolean) {
         clipGuardTrimDb = 0f
         _uiState.update { it.copy(clipGuardEnabled = enabled) }
+    }
+
+    fun setEngineMode(mode: EngineMode) {
+        _uiState.update { it.copy(engineMode = mode) }
+        scheduleApply(immediate = true)
+        reportStatus("Mode engine: ${mode.name}", isError = false)
     }
 
     /** Terapkan setingan Dynamics anti-clip global (berlaku untuk semua preset). */
@@ -782,7 +789,8 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         limiter = state.limiter,
         fx = state.fx,
         masterVolumeDb = state.masterVolumeDb,
-        punchyDynamics = state.punchyDynamics
+        punchyDynamics = state.punchyDynamics,
+        engineMode = state.engineMode
     ).sanitized()
 
     private fun scheduleApply(immediate: Boolean = false) {

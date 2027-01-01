@@ -224,6 +224,11 @@ data class PunchyDynamicsSettings(
     }
 }
 
+enum class EngineMode {
+    SYSTEM_GLOBAL,   // DynamicsProcessing(0) memproses semua audio sistem
+    IIR_INTERNAL     // Native C++ 30-band IIR hanya untuk PCM internal RafaDSP
+}
+
 data class FxSettings(
     val bassBoost: Float = 0f,
     val virtualizer: Float = 0f,
@@ -243,7 +248,8 @@ data class DspSettings(
     val limiter: LimiterSettings = LimiterSettings(),
     val fx: FxSettings = FxSettings(),
     val masterVolumeDb: Float = -1.5f,
-    val punchyDynamics: PunchyDynamicsSettings = PunchyDynamicsSettings()
+    val punchyDynamics: PunchyDynamicsSettings = PunchyDynamicsSettings(),
+    val engineMode: EngineMode = EngineMode.SYSTEM_GLOBAL
 ) {
     fun sanitized(): DspSettings = copy(
         eq = eq.sanitized(),
@@ -251,7 +257,8 @@ data class DspSettings(
         limiter = limiter.sanitized(),
         fx = fx.sanitized(),
         masterVolumeDb = masterVolumeDb.sanitizeIn(MASTER_MIN_DB..MASTER_MAX_DB, -1.5f),
-        punchyDynamics = punchyDynamics.sanitized()
+        punchyDynamics = punchyDynamics.sanitized(),
+        engineMode = engineMode
     )
 }
 

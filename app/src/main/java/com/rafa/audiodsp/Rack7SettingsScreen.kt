@@ -94,6 +94,27 @@ fun Rack7SettingsScreen(
                         }
                     )
                 }
+
+                // Mode pemrosesan audio
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("Engine Mode", color = ConsolePalette.TextPrimary, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                        Text("Sistem Global / IIR Internal", color = ConsolePalette.TextDim, fontSize = 7.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    TogglePill(
+                        text = if (state.engineMode == EngineMode.IIR_INTERNAL) "IIR" else "SISTEM",
+                        active = state.engineMode == EngineMode.IIR_INTERNAL,
+                        accent = ConsolePalette.Cyan,
+                        onClick = {
+                            val next = if (state.engineMode == EngineMode.SYSTEM_GLOBAL) EngineMode.IIR_INTERNAL else EngineMode.SYSTEM_GLOBAL
+                            viewModel.setEngineMode(next)
+                        }
+                    )
+                }
             }
         }
     }

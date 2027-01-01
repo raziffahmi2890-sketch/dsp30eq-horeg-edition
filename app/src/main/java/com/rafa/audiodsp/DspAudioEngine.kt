@@ -291,7 +291,10 @@ class DspAudioEngine private constructor() {
             try {
                 val eq = dp.getPreEqByChannelIndex(channel)
                 if (eq != null) {
-                    eq.isEnabled = !settings.eq.bypass
+                    // Jika mode IIR Internal aktif, jangan pakai EQ hardware
+                    // untuk menghindari EQ ganda pada audio yang sama.
+                    val eqEnabled = settings.engineMode == EngineMode.SYSTEM_GLOBAL && !settings.eq.bypass
+                    eq.isEnabled = eqEnabled
                     val hardwareBands = eq.bandCount
                     if (hardwareBands > 0) {
                         val mapped = mapCurveToHardware(gains, hardwareBands)
