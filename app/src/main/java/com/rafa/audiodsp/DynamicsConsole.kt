@@ -513,7 +513,7 @@ private fun DynamicsKnobGrid(
         val rowSpacing = 2.dp
         val rowHeight = ((maxHeight - rowSpacing) / 2f).coerceAtLeast(48.dp)
         // Sisakan ~24 dp per baris untuk label & nilai di bawah knob.
-        val diameterByHeight = rowHeight - 24.dp
+        val diameterByHeight = rowHeight - 30.dp
         val diameterByWidth = (maxWidth / maxCols) - 10.dp
         val diameter = minOf(diameterByHeight, diameterByWidth).coerceIn(38.dp, 68.dp)
 

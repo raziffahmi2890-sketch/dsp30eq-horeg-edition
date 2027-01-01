@@ -53,7 +53,7 @@ fun Rack1EqScreen(
     @Suppress("UNUSED_PARAMETER") compact: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val accent = if (state.eqBypass) ConsolePalette.TextDim else ConsolePalette.Cyan
+    val accent = if (state.eqBypass) ConsolePalette.TextDim else ConsolePalette.CurveGreen
     val status = when {
         state.eqBypass -> "BYPASS"
         state.eqGains.any { kotlin.math.abs(it) > 0.05f } -> "ACTIVE"
@@ -69,12 +69,12 @@ fun Rack1EqScreen(
             borderColor = accent.copy(alpha = 0.5f),
             topColor = Color(0xFF111824),
             bottomColor = Color(0xFF090D14),
-            contentPadding = 5.dp,
+            contentPadding = 4.dp,
             verticalSpacing = 0.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ConsoleSlider(
@@ -86,9 +86,8 @@ fun Rack1EqScreen(
                     valueText = String.format(Locale.US, "%+.1f dB", state.preampDb),
                     onValueChange = onPreampChange,
                     enabled = !state.eqBypass,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
                 )
-                Spacer(modifier = Modifier.width(2.dp))
                 ConsoleSlider(
                     label = "MASTER",
                     value = state.masterVolumeDb,
@@ -98,9 +97,8 @@ fun Rack1EqScreen(
                     valueText = String.format(Locale.US, "%+.1f dB", state.masterVolumeDb),
                     onValueChange = onMasterVolumeChange,
                     enabled = true,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
                 TogglePill(text = if (state.eqBypass) "BYPASS" else "EQ ON", active = !state.eqBypass, accent = ConsolePalette.Cyan, onClick = onBypassToggle, showDot = true)
                 TogglePill(
                     text = "RESPON VISUAL",
@@ -136,7 +134,7 @@ fun Rack1EqScreen(
                     Text(status, color = if (state.eqBypass) ConsolePalette.Red else ConsolePalette.Green, fontSize = 7.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Text(
-                    text = if (state.curveMode == CurveMode.ANALOG_FADER) "0.1 dB/step • ±15 dB • double-tap fader = 0 dB • drag vertikal (scroll horizontal utk pindah band)" else "Tarik untuk gambar kurva 30 band (snap 0.5 dB)",
+                    text = if (state.curveMode == CurveMode.ANALOG_FADER) "0.1 dB/step • ±15 dB • 2× tap = 0 dB • Geser fader" else "Tarik untuk gambar kurva 30 band (snap 0.5 dB)",
                     color = ConsolePalette.TextDim,
                     fontSize = 7.sp,
                     fontFamily = FontFamily.Monospace,
@@ -156,11 +154,11 @@ fun Rack1EqScreen(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    val gap = 2.dp
+                    val gap = 1.dp
                     val padding = 12.dp
-                    val idealWidth = if (meterEnabled) 54.dp else 48.dp
-                    val minWidth = if (meterEnabled) 48.dp else 42.dp
-                    val maxWidthVal = if (meterEnabled) 68.dp else 64.dp
+                    val idealWidth = if (meterEnabled) 42.dp else 38.dp
+                    val minWidth = if (meterEnabled) 38.dp else 34.dp
+                    val maxWidthVal = if (meterEnabled) 54.dp else 48.dp
                     val targetVisible = ((maxWidth - padding + gap) / (idealWidth + gap))
                         .toInt()
                         .coerceIn(6, Frequencies.BAND_COUNT)
@@ -172,8 +170,8 @@ fun Rack1EqScreen(
                             .horizontalScroll(scrollState)
                             .background(Color(0xFF09070F), RoundedCornerShape(6.dp))
                             .border(1.dp, Color(0xFF2D2342), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            .padding(horizontal = 3.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         for (index in 0 until Frequencies.BAND_COUNT) {
                             val gain = state.eqGains.getOrElse(index) { 0f }

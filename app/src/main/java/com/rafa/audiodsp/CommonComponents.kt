@@ -2,16 +2,13 @@ package com.rafa.audiodsp
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -60,9 +59,9 @@ import kotlin.math.sin
 
 /** Palet warna konsol gelap pro-audio. */
 object ConsolePalette {
-    val Background = Color(0xFF07070C)
-    val PanelTop = Color(0xFF1A1A24)
-    val PanelBottom = Color(0xFF12121A)
+    val Background = Color(0xFF090B12)
+    val PanelTop = Color(0xCC1C2030)
+    val PanelBottom = Color(0xCC10131F)
     val PanelDeep = Color(0xFF161622)
     val Border = Color(0xFF2D3A4A)
     val BorderBright = Color(0xFF00F3FF)
@@ -77,8 +76,10 @@ object ConsolePalette {
     val Pink = Color(0xFFFF5C86)
     val PinkSoft = Color(0xFFFFA0B8)
     val PinkFill = Color(0xFF3A1326)
-    val Red = Color(0xFFFF6B5A)
+    val Red = Color(0xFFFF4D5A)
+    val ActiveRed = Color(0xFFFF334D)
     val Green = Color(0xFF4DF58B)
+    val CurveGreen = Color(0xFF37F58C)
     val MeterOff = Color(0xFF15291E)
     val PurpleLine = Color(0xFF211833)
     val PurpleDot = Color(0xFF43315F)
@@ -108,52 +109,6 @@ fun Modifier.consolePanel(
  * Menggambar beberapa gelombang sinus dengan fase yang berputar sehingga terlihat "denyutan".
  */
 @Composable
-fun SineRippleEffect(
-    modifier: Modifier = Modifier,
-    waveCount: Int = 3,
-    color: Color = ConsolePalette.Cyan.copy(alpha = 0.5f),
-    strokeWidth: Dp = 1.5.dp,
-) {
-    val transition = rememberInfiniteTransition(label = "sineRippleEffect")
-    val phaseState = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(6000), RepeatMode.Restart)
-    )
-    val phase by phaseState
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val midY = h / 2f
-        val amp = h * 0.15f
-        val twoPi = 2f * PI.toFloat()
-        val steps = 200
-        repeat(waveCount) { i ->
-            val wavePhase = phase * twoPi + i * (twoPi / waveCount)
-            val path = Path()
-            var first = true
-            if (w > 0f) {
-                for (j in 0..steps) {
-                    val x = w * j / steps
-                    val y = midY + amp * sin(((x / w) * twoPi) * 2f + wavePhase)
-                    if (first) {
-                        path.moveTo(x, y)
-                        first = false
-                    } else {
-                        path.lineTo(x, y)
-                    }
-                }
-            }
-            drawPath(
-                path,
-                color,
-                style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
-            )
-        }
-    }
-}
-
-@Composable
 fun ConsoleHeader(
     masterOn: Boolean,
     deviceLabel: String,
@@ -165,12 +120,14 @@ fun ConsoleHeader(
     modifier: Modifier = Modifier,
     licenseLabel: String? = null,
     licenseAccent: Color = ConsolePalette.Gold,
-    onLicenseClick: (() -> Unit)? = null
+    onLicenseClick: (() -> Unit)? = null,
+    onSettingsClick: (() -> Unit)? = null,
+    settingsActive: Boolean = false
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp),
+            .height(28.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -178,79 +135,102 @@ fun ConsoleHeader(
             modifier = Modifier
                 .weight(1.0f)
                 .fillMaxHeight()
-                .consolePanel(shape = RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .consolePanel(shape = RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-                    Text(
-                        text = "RafaDSP 2.0",
-                        color = ConsolePalette.TextPrimary,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
+                    Image(
+                        painter = painterResource(id = R.drawable.header_logo),
+                        contentDescription = "RafaDSP 2.0",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(23.dp),
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val statusColor = when { masterOn -> ConsolePalette.Green; engineReady -> ConsolePalette.Gold; else -> ConsolePalette.Red }
                         val statusText = when { masterOn -> "ACTIVE"; engineReady -> "STANDBY"; else -> "OFFLINE" }
                         Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(statusColor))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(statusText, color = statusColor, fontSize = 6.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
-                        Text("  •  $deviceLabel", color = ConsolePalette.TextMuted, fontSize = 6.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                        Text(statusText, color = statusColor, fontSize = 4.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
+                        if (!compact) Text("  •  $deviceLabel", color = ConsolePalette.TextMuted, fontSize = 4.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
                     }
                 }
-                SineRippleEffect(modifier = Modifier.matchParentSize())
             }
         }
 
-        // Menu fitur (gabung header, 1 baris)
         Row(
             modifier = Modifier
-                .weight(1.7f)
+                .weight(2.8f)
                 .fillMaxHeight()
-                .consolePanel(shape = RoundedCornerShape(8.dp))
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 3.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                .consolePanel(shape = RoundedCornerShape(6.dp))
+                .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RackId.entries.forEach { rack ->
+            listOf(RackId.EQ, RackId.DYNAMICS, RackId.FX, RackId.PRESETS, RackId.ANALYZER, RackId.GUIDE).forEach { rack ->
                 val active = rack == selectedRack
-                val shape = RoundedCornerShape(6.dp)
-                val borderColor = if (active) ConsolePalette.Cyan else Color(0xFF2A3442)
-                val bg = if (active) Brush.verticalGradient(listOf(Color(0xFF0B3A44), Color(0xFF0A1C24))) else Brush.verticalGradient(listOf(Color(0xFF1A1A24), Color(0xFF101018)))
+                val label = when (rack) {
+                    RackId.EQ -> "EQ"
+                    RackId.DYNAMICS -> "DYN"
+                    RackId.FX -> "FX"
+                    RackId.PRESETS -> "PRESET"
+                    RackId.ANALYZER -> "ANA"
+                    RackId.GUIDE -> "PAN"
+                    else -> ""
+                }
                 Box(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxHeight()
-                        .clip(shape)
-                        .background(bg, shape)
-                        .border(1.dp, borderColor, shape)
-                        .clickable { onSelectRack(rack) }
-                        .padding(horizontal = 10.dp),
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (active) Color(0xCC55151F) else Color.Transparent)
+                        .clickable { onSelectRack(rack) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = rack.title,
-                        color = if (active) ConsolePalette.Cyan else ConsolePalette.TextPrimary,
-                        fontSize = 8.sp,
+                        text = label,
+                        color = if (active) ConsolePalette.ActiveRed else ConsolePalette.TextMuted,
+                        fontSize = if (compact) 4.5.sp else 5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.3.sp,
-                        maxLines = 1,
-                        softWrap = false
+                        maxLines = 1
                     )
                 }
+            }
+        }
+
+        if (onSettingsClick != null) {
+            Box(
+                modifier = Modifier
+                    .width(38.dp)
+                    .fillMaxHeight()
+                    .consolePanel(
+                        shape = RoundedCornerShape(6.dp),
+                        borderColor = if (settingsActive) ConsolePalette.ActiveRed else ConsolePalette.Border,
+                        topColor = if (settingsActive) Color(0xCC55151F) else Color(0xCC1C2030),
+                        bottomColor = Color(0xCC10131F)
+                    )
+                    .clickable(onClick = onSettingsClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "SET",
+                    color = if (settingsActive) ConsolePalette.ActiveRed else ConsolePalette.TextMuted,
+                    fontSize = 5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
         if (licenseLabel != null) {
             Box(
                 modifier = Modifier
-                    .width(54.dp)
+                    .width(44.dp)
                     .fillMaxHeight()
                     .consolePanel(
                         shape = RoundedCornerShape(8.dp),
@@ -274,7 +254,7 @@ fun ConsoleHeader(
                     Text(
                         licenseLabel,
                         color = licenseAccent,
-                        fontSize = 7.5.sp,
+                        fontSize = 5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -348,7 +328,7 @@ fun ConsoleHeader(
                     Text(
                         if (on) "ON" else "OFF",
                         color = if (on) ConsolePalette.Cyan else ConsolePalette.TextPrimary,
-                        fontSize = 9.sp,
+                        fontSize = 7.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,

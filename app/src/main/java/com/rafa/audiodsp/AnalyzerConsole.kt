@@ -426,7 +426,7 @@ private fun SpectrumGraph(
                 }
                 zeroLinePaint.strokeWidth = 1.dp.toPx()
                 nativeCanvas.drawLine(0f, plotBottom / 2f, w, plotBottom / 2f, zeroLinePaint)
-                curvePaint.color = (if (eqBypass) ConsolePalette.TextDim else ConsolePalette.Cyan).toArgb()
+                curvePaint.color = (if (eqBypass) ConsolePalette.TextDim else ConsolePalette.CurveGreen).toArgb()
                 curvePaint.strokeWidth = (if (eqBypass) 1.2f else 2.2f).dp.toPx()
                 nativeCanvas.drawPath(curvePath, curvePaint)
             }

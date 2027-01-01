@@ -6,6 +6,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,7 +17,19 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -111,7 +125,18 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                 .fillMaxSize()
                 .padding(insets)
                 .windowInsetsPadding(WindowInsets.displayCutout)
-                .background(ConsolePalette.Background)
+                .background(
+                    Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color(0xFF172A38),
+                            0.38f to Color(0xFF111A27),
+                            0.72f to Color(0xFF0B0E18),
+                            1.0f to ConsolePalette.Background
+                        ),
+                        center = Offset(0.72f, 0.12f),
+                        radius = 1100f
+                    )
+                )
         ) {
             if (!state.license.dspAllowed) {
                 LicenseGateScreen(
@@ -139,7 +164,7 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(start = 4.dp, end = 20.dp, top = 2.dp, bottom = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         ConsoleHeader(
                             masterOn = state.masterOn,
@@ -155,7 +180,9 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 viewModel.dismissLicenseError()
                                 viewModel.refreshLicenseState()
                                 showActivationDialog = true
-                            }
+                            },
+                            onSettingsClick = { viewModel.selectRack(RackId.SETTINGS) },
+                            settingsActive = state.selectedRack == RackId.SETTINGS
                         )
                         val engineError = state.engineError
                         if (engineError != null && state.selectedRack != RackId.ANALYZER) {

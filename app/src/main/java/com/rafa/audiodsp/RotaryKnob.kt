@@ -1,5 +1,8 @@
 package com.rafa.audiodsp
 
+import android.graphics.Paint
+import android.graphics.Typeface
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -9,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -25,6 +29,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.PlatformTextStyle
@@ -93,9 +99,13 @@ internal fun RotaryKnob(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Box(
+            modifier = Modifier.size(diameter),
+            contentAlignment = Alignment.Center
+        ) {
         Canvas(
             modifier = Modifier
-                .size(diameter)
+                .fillMaxSize()
                 .pointerInput(enabled, valueRange.start, valueRange.endInclusive, step) {
                     if (!enabled) return@pointerInput
                     val range = valueRange.endInclusive - valueRange.start
@@ -158,6 +168,58 @@ internal fun RotaryKnob(
                 val angleDeg = KNOB_START_ANGLE + KNOB_SWEEP_ANGLE * frac.coerceIn(0f, 1f)
                 val rad = Math.toRadians(angleDeg.toDouble())
                 return Offset(cx + r * cos(rad).toFloat(), cy + r * sin(rad).toFloat())
+            }
+
+            fun formatScaleValue(fraction: Float): String {
+                val raw = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
+                val upperLabel = label.uppercase(java.util.Locale.US)
+                val snap = if (upperLabel.contains("RATIO")) {
+                    0.5f
+                } else if (valueText.contains(" dB")) {
+                    1f
+                } else if (valueRange.endInclusive >= 1000f) {
+                    500f
+                } else if (valueRange.endInclusive >= 100f) {
+                    50f
+                } else if (valueRange.endInclusive >= 20f) {
+                    5f
+                } else {
+                    1f
+                }
+                val snapped = (raw / snap).roundToInt() * snap
+                val rounded = snapped.coerceIn(valueRange.start, valueRange.endInclusive)
+                return if (upperLabel.contains("RATIO") || valueText.contains(":")) {
+                    if (kotlin.math.abs(rounded - rounded.roundToInt()) < 0.001f) {
+                        "${rounded.roundToInt()}"
+                    } else String.format(java.util.Locale.US, "%.1f", rounded)
+                } else if (valueText.contains(" dB")) {
+                    if (kotlin.math.abs(rounded) < 0.001f) "0" else String.format(java.util.Locale.US, "%+.0f", rounded)
+                } else if (valueText.contains(" ms")) {
+                    if (rounded < 10f) String.format(java.util.Locale.US, "%.1f", rounded)
+                    else String.format(java.util.Locale.US, "%.0f", rounded)
+                } else {
+                    String.format(java.util.Locale.US, "%.0f", rounded)
+                }
+            }
+
+            val scalePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.MONOSPACE
+                textAlign = Paint.Align.CENTER
+                textSize = (if (diameter.value < 58f) 4f else 5f).dp.toPx()
+                color = lineColor.copy(alpha = 0.92f).toArgb()
+            }
+
+            val scaleSteps = if (diameter.value < 58f) intArrayOf(0, 2, 4) else intArrayOf(0, 1, 2, 3, 4)
+            for (i in scaleSteps) {
+                val t = i / 4f
+                val labelPoint = pointAt(t, arcRadius + 14.dp.toPx())
+                val nativeCanvas = drawContext.canvas.nativeCanvas
+                nativeCanvas.drawText(
+                    formatScaleValue(t),
+                    labelPoint.x,
+                    labelPoint.y + (scalePaint.textSize * 0.75f),
+                    scalePaint
+                )
             }
 
             // Tick marks (21 titik)
@@ -263,6 +325,7 @@ internal fun RotaryKnob(
                 )
             }
         }
+        }
         Text(
             label,
             color = if (enabled) ConsolePalette.TextMuted else ConsolePalette.TextDim,
@@ -281,7 +344,7 @@ internal fun RotaryKnob(
             Text(
                 valueText,
                 color = lineColor,
-                fontSize = 7.sp,
+                fontSize = 8.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

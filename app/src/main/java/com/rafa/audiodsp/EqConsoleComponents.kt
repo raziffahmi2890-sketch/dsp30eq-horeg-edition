@@ -179,7 +179,7 @@ fun TouchCurveEditor(
         )
         drawPath(
             path = curve,
-            color = Color.White.copy(alpha = 0.92f),
+            color = ConsolePalette.CurveGreen.copy(alpha = 0.98f),
             style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
 
@@ -216,7 +216,7 @@ fun ConsoleSlider(
 ) {
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     var dragging by remember { mutableStateOf(false) }
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 3.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -225,7 +225,7 @@ fun ConsoleSlider(
             Text(
                 text = label,
                 color = if (enabled) ConsolePalette.TextMuted else ConsolePalette.TextDim,
-                fontSize = 9.sp,
+                fontSize = 6.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -233,7 +233,7 @@ fun ConsoleSlider(
             Text(
                 text = valueText,
                 color = if (enabled) accent else ConsolePalette.TextDim,
-                fontSize = 9.sp,
+                fontSize = 6.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -243,7 +243,7 @@ fun ConsoleSlider(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(18.dp)
+                .height(12.dp)
                 .pointerInput(enabled, valueRange.start, valueRange.endInclusive, step) {
                     if (!enabled) return@pointerInput
                     val pointerScope = this

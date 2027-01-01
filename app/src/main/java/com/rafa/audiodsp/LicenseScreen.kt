@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -84,6 +85,7 @@ fun LicenseGateScreen(
 }
 
 /** Dialog aktivasi yang bisa dibuka kapan saja lewat badge lisensi di header. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ActivationDialog(
     state: LicenseState,
@@ -92,16 +94,11 @@ fun ActivationDialog(
     onActivate: (String) -> Unit,
     onCopyDeviceCode: () -> Unit
 ) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF11131B),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(Color(0x9905060A))
-                .clickable(onClick = onDismiss)
-        )
         LicenseActivationCard(
             state = state,
             activationError = activationError,
@@ -109,9 +106,9 @@ fun ActivationDialog(
             onActivate = onActivate,
             onCopyDeviceCode = onCopyDeviceCode,
             modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .heightIn(min = 260.dp)
-                .clickable(onClick = {})
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp)
         )
     }
 }
