@@ -108,7 +108,7 @@ fun AnalogFader(
                 else -> lerp(ConsolePalette.Gold, ConsolePalette.Red, (v - 0.82f) / 0.18f)
             }
             // Simpan pasangan alpha: 0.9 untuk segmen aktif, 0.12 untuk nonaktif
-            pair(baseColor.copy(alpha = 0.9f), baseColor.copy(alpha = 0.12f))
+            Pair(baseColor.copy(alpha = 0.9f), baseColor.copy(alpha = 0.12f))
         }
     }
     Column(
