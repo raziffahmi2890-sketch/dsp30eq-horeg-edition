@@ -551,6 +551,12 @@ private fun DynamicsKnobRow(
                 onValueChange = spec.onValueChange,
                 onReset = spec.onReset,
                 diameter = diameter,
+                scaleUnit = when {
+                    spec.label.uppercase(Locale.US).contains("RAT") -> RotaryKnobUnit.RATIO
+                    spec.valueText.contains(" dB") -> RotaryKnobUnit.DECIBEL
+                    spec.valueText.contains(" ms") -> RotaryKnobUnit.MILLISECOND
+                    else -> RotaryKnobUnit.PLAIN
+                },
                 modifier = Modifier.weight(1f)
             )
         }

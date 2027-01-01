@@ -46,6 +46,14 @@ import kotlin.math.sin
 private const val KNOB_START_ANGLE = 135f
 private const val KNOB_SWEEP_ANGLE = 270f
 
+enum class RotaryKnobUnit {
+    DECIBEL,
+    MILLISECOND,
+    RATIO,
+    PERCENT,
+    PLAIN
+}
+
 /**
  * Rotary knob ala plugin DAW: drag vertikal (naik = naik), 270° sweep,
  * tick marks, arc aktif + penunjuk metalik, double-tap = reset ke nilai awal.
@@ -63,7 +71,8 @@ internal fun RotaryKnob(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
     diameter: androidx.compose.ui.unit.Dp = 88.dp,
-    centerZero: Boolean = false
+    centerZero: Boolean = false,
+    scaleUnit: RotaryKnobUnit = RotaryKnobUnit.PLAIN
 ) {
     val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
@@ -172,33 +181,32 @@ internal fun RotaryKnob(
 
             fun formatScaleValue(fraction: Float): String {
                 val raw = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
-                val upperLabel = label.uppercase(java.util.Locale.US)
-                val snap = if (upperLabel.contains("RATIO")) {
-                    0.5f
-                } else if (valueText.contains(" dB")) {
-                    1f
-                } else if (valueRange.endInclusive >= 1000f) {
-                    500f
-                } else if (valueRange.endInclusive >= 100f) {
-                    50f
-                } else if (valueRange.endInclusive >= 20f) {
-                    5f
-                } else {
-                    1f
+                val range = valueRange.endInclusive - valueRange.start
+                val snap = when (scaleUnit) {
+                    RotaryKnobUnit.RATIO -> if (range >= 10f) 2f else 0.5f
+                    RotaryKnobUnit.MILLISECOND -> when {
+                        valueRange.endInclusive >= 1000f -> 500f
+                        valueRange.endInclusive >= 100f -> 50f
+                        valueRange.endInclusive >= 20f -> 5f
+                        else -> 1f
+                    }
+                    RotaryKnobUnit.DECIBEL -> 1f
+                    RotaryKnobUnit.PERCENT -> if (range >= 100f) 25f else 10f
+                    RotaryKnobUnit.PLAIN -> if (range >= 100f) 50f else 1f
                 }
-                val snapped = (raw / snap).roundToInt() * snap
-                val rounded = snapped.coerceIn(valueRange.start, valueRange.endInclusive)
-                return if (upperLabel.contains("RATIO") || valueText.contains(":")) {
-                    if (kotlin.math.abs(rounded - rounded.roundToInt()) < 0.001f) {
+                val rounded = ((raw / snap).roundToInt() * snap).coerceIn(valueRange.start, valueRange.endInclusive)
+                return when (scaleUnit) {
+                    RotaryKnobUnit.RATIO -> if (kotlin.math.abs(rounded - rounded.roundToInt()) < 0.001f) {
                         "${rounded.roundToInt()}"
                     } else String.format(java.util.Locale.US, "%.1f", rounded)
-                } else if (valueText.contains(" dB")) {
-                    if (kotlin.math.abs(rounded) < 0.001f) "0" else String.format(java.util.Locale.US, "%+.0f", rounded)
-                } else if (valueText.contains(" ms")) {
-                    if (rounded < 10f) String.format(java.util.Locale.US, "%.1f", rounded)
-                    else String.format(java.util.Locale.US, "%.0f", rounded)
-                } else {
-                    String.format(java.util.Locale.US, "%.0f", rounded)
+                    RotaryKnobUnit.MILLISECOND -> if (rounded < 10f) String.format(java.util.Locale.US, "%.1f", rounded)
+                        else String.format(java.util.Locale.US, "%.0f", rounded)
+                    RotaryKnobUnit.DECIBEL -> if (kotlin.math.abs(rounded) < 0.001f) "0"
+                        else String.format(java.util.Locale.US, "%+.0f", rounded)
+                    RotaryKnobUnit.PERCENT -> "${rounded.roundToInt()}%"
+                    RotaryKnobUnit.PLAIN -> if (kotlin.math.abs(rounded - rounded.roundToInt()) < 0.001f) {
+                        "${rounded.roundToInt()}"
+                    } else String.format(java.util.Locale.US, "%.1f", rounded)
                 }
             }
 

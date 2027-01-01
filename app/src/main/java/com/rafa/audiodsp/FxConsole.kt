@@ -129,7 +129,8 @@ fun Rack3FxScreen(
                     onValueChange = { value -> onUpdateFx { s -> s.copy(bassBoost = value) } },
                     onReset = { onUpdateFx { s -> s.copy(bassBoost = 0f) } },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    diameter = 104.dp
+                    diameter = 104.dp,
+                    scaleUnit = RotaryKnobUnit.PERCENT
                 )
                 FxFootnote(
                     text = if (state.output.bassBoostAvailable) {
@@ -160,7 +161,8 @@ fun Rack3FxScreen(
                     onValueChange = { value -> onUpdateFx { s -> s.copy(virtualizer = value) } },
                     onReset = { onUpdateFx { s -> s.copy(virtualizer = 0f) } },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    diameter = 104.dp
+                    diameter = 104.dp,
+                    scaleUnit = RotaryKnobUnit.PERCENT
                 )
                 FxFootnote(
                     text = if (state.output.virtualizerAvailable) {
@@ -192,7 +194,8 @@ fun Rack3FxScreen(
                     onReset = { onUpdateFx { s -> s.copy(balance = 0f) } },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     diameter = 104.dp,
-                    centerZero = true
+                    centerZero = true,
+                    scaleUnit = RotaryKnobUnit.PLAIN
                 )
                 val trimDb = abs(fx.balance) / 100f * 6f
                 FxFootnote(
