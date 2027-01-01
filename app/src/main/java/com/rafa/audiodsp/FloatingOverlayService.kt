@@ -122,9 +122,26 @@ class FloatingOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwne
             private var initialTouchY = 0f
             private var isMoving = false
 
+        // Gunakan handler untuk Auto-Transparency
+        private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        private val transparencyRunnable = Runnable {
+            params.alpha = 0.5f // Set transparan
+            windowManager.updateViewLayout(wrapperView, params)
+        }
+
+        private fun resetTransparency() {
+            params.alpha = 1.0f // Set opaque
+            windowManager.updateViewLayout(wrapperView, params)
+            
+            // Hapus callback lama dan jadwalkan yang baru
+            handler.removeCallbacks(transparencyRunnable)
+            handler.postDelayed(transparencyRunnable, 3000) // 3 detik tidak disentuh
+        }
+
             override fun onTouch(v: View, event: MotionEvent): Boolean {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
+                        resetTransparency() // Reset ke opaque saat disentuh
                         initialX = params.x
                         initialY = params.y
                         initialTouchX = event.rawX
@@ -145,7 +162,6 @@ class FloatingOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwne
                     }
                     MotionEvent.ACTION_UP -> {
                         if (isMoving) {
-                            // Magnetic Docking: Tempel ke pinggir layar
                             val displayMetrics = android.content.res.Resources.getSystem().displayMetrics
                             val screenWidth = displayMetrics.widthPixels
                             if (params.x > screenWidth / 2) {
@@ -154,6 +170,7 @@ class FloatingOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwne
                                 params.x = 0
                             }
                             windowManager.updateViewLayout(wrapperView, params)
+                            resetTransparency() // Jadwalkan transparan setelah dilepas
                             return true
                         }
                     }
