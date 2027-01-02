@@ -163,6 +163,45 @@ class DspLogicTest {
     }
 
     @Test
+    fun setRafa_membawa_konfigurasi_lengkap_json() {
+        val p = EqPresets.setRafa
+        assertEquals(-1.5f, p.masterVolumeDb ?: 0f, 0.0001f)
+
+        val mbc = requireNotNull(p.mbc)
+        assertTrue(mbc.enabled)
+        assertEquals(-18f, mbc.thresholdDb, 0.0001f)
+        assertEquals(1.75f, mbc.ratio, 0.0001f)
+        assertEquals(15f, mbc.attackMs, 0.0001f)
+        assertEquals(180f, mbc.releaseMs, 0.0001f)
+        assertEquals(6f, mbc.kneeDb, 0.0001f)
+        assertEquals(0f, mbc.preGainDb, 0.0001f)
+
+        val limiter = requireNotNull(p.limiter)
+        assertTrue(limiter.enabled)
+        assertEquals(-3f, limiter.thresholdDb, 0.0001f)
+        assertEquals(8f, limiter.ratio, 0.0001f)
+        assertEquals(5f, limiter.attackMs, 0.0001f)
+        assertEquals(100f, limiter.releaseMs, 0.0001f)
+
+        val punchy = requireNotNull(p.punchyDynamics)
+        assertTrue(punchy.enabled)
+        assertEquals(-15f, punchy.band0.thresholdDb, 0.0001f)
+        assertEquals(1.75f, punchy.band0.ratio, 0.0001f)
+        assertEquals(2.5f, punchy.band0.preGainDb, 0.0001f)
+        assertEquals(10f, punchy.band0.attackMs, 0.0001f)
+        assertEquals(120f, punchy.band0.releaseMs, 0.0001f)
+        assertEquals(6f, punchy.band0.kneeDb, 0.0001f)
+        assertEquals(-20f, punchy.midHigh.thresholdDb, 0.0001f)
+        assertEquals(2.75f, punchy.midHigh.ratio, 0.0001f)
+        assertEquals(0f, punchy.midHigh.preGainDb, 0.0001f)
+        assertEquals(-1.5f, punchy.limiter.thresholdDb, 0.0001f)
+        assertEquals(9f, punchy.limiter.ratio, 0.0001f)
+        assertEquals(2f, punchy.limiter.attackMs, 0.0001f)
+        assertEquals(65f, punchy.limiter.releaseMs, 0.0001f)
+        assertTrue(PunchyDynamicsSettings().enabled)
+    }
+
+    @Test
     fun quickPresetIds_tersedia_di_library() {
         val ids = EqPresets.builtIn.map { it.id }.toSet()
         DspForegroundService.QUICK_PRESETS.forEach { (id, _) ->

@@ -139,7 +139,7 @@ data class LimiterSettings(
  * - Limiter: attack 1..3 ms, release 50..80 ms, ratio 8..10, threshold -2..-1 dB
  */
 data class PunchyDynamicsSettings(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val band0: MbcBandSettings = defaultBand0(),
     val midHigh: MbcBandSettings = defaultMidHigh(),
     val limiter: LimiterSettings = defaultLimiter()

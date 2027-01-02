@@ -39,7 +39,11 @@ class DspForegroundService : Service() {
                             bassBoost = preset.bassBoost,
                             virtualizer = preset.virtualizer,
                             balance = preset.balance
-                        )
+                        ),
+                        masterVolumeDb = preset.masterVolumeDb ?: base.masterVolumeDb,
+                        mbc = preset.mbc ?: base.mbc,
+                        limiter = preset.limiter ?: base.limiter,
+                        punchyDynamics = preset.punchyDynamics ?: base.punchyDynamics
                     )
                 )
                 engine.notifyExternalApply()

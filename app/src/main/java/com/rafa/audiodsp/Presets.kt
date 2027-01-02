@@ -18,6 +18,10 @@ data class EqPreset(
     val bassBoost: Float = 0f,
     val virtualizer: Float = 0f,
     val balance: Float = 0f,
+    val masterVolumeDb: Float? = null,
+    val mbc: MbcSettings? = null,
+    val limiter: LimiterSettings? = null,
+    val punchyDynamics: PunchyDynamicsSettings? = null,
     val builtIn: Boolean = false
 ) {
     fun sanitized(): EqPreset = copy(
@@ -26,7 +30,11 @@ data class EqPreset(
         preampDb = preampDb.takeIf { it.isFinite() }?.coerceIn(PREAMP_MIN_DB, PREAMP_MAX_DB) ?: 0f,
         bassBoost = bassBoost.takeIf { it.isFinite() }?.coerceIn(0f, 1000f) ?: 0f,
         virtualizer = virtualizer.takeIf { it.isFinite() }?.coerceIn(0f, 1000f) ?: 0f,
-        balance = balance.takeIf { it.isFinite() }?.coerceIn(-100f, 100f) ?: 0f
+        balance = balance.takeIf { it.isFinite() }?.coerceIn(-100f, 100f) ?: 0f,
+        masterVolumeDb = masterVolumeDb?.takeIf { it.isFinite() }?.coerceIn(MASTER_MIN_DB, MASTER_MAX_DB),
+        mbc = mbc?.sanitized(),
+        limiter = limiter?.sanitized(),
+        punchyDynamics = punchyDynamics?.sanitized()
     )
 }
 
@@ -46,7 +54,11 @@ object EqPresets {
         preampDb: Float = 0f,
         bassBoost: Float = 0f,
         virtualizer: Float = 0f,
-        balance: Float = 0f
+        balance: Float = 0f,
+        masterVolumeDb: Float? = null,
+        mbc: MbcSettings? = null,
+        limiter: LimiterSettings? = null,
+        punchyDynamics: PunchyDynamicsSettings? = null
     ): EqPreset {
         require(gains.size == BAND_COUNT) { "Kurva bawaan harus 30 band" }
         val safeGains = EqSettings.normalizeGains(gains.toList())
@@ -58,13 +70,17 @@ object EqPresets {
             bassBoost = bassBoost,
             virtualizer = virtualizer,
             balance = balance,
+            masterVolumeDb = masterVolumeDb,
+            mbc = mbc,
+            limiter = limiter,
+            punchyDynamics = punchyDynamics,
             builtIn = true
         ).sanitized()
     }
 
     fun flatGains(): List<Float> = List(BAND_COUNT) { 0f }
 
-    /** SET RAFA: Default factory preset pilihan utama (dari perangkat pengguna). */
+    /** SET RAFA: Default factory preset pilihan utama (dari file SET_RAFA.rafadsp). */
     val setRafa: EqPreset = preset(
         "set_rafa", "SET RAFA",
         2.9f, 4.4f, 5.3f, 6.3f, 6.6f, 5f, 2.9f, 0f, -2.9f, -4.4f,
@@ -72,7 +88,50 @@ object EqPresets {
         1f, 1f, 0.5f, 0.5f, 0f, 0f, -0.5f, -0.5f, -1f, -1f,
         preampDb = -6f,
         bassBoost = 190f,
-        virtualizer = 100f
+        virtualizer = 100f,
+        masterVolumeDb = -1.5f,
+        mbc = MbcSettings(
+            enabled = true,
+            thresholdDb = -18f,
+            ratio = 1.75f,
+            attackMs = 15f,
+            releaseMs = 180f,
+            kneeDb = 6f,
+            preGainDb = 0f
+        ),
+        limiter = LimiterSettings(
+            enabled = true,
+            thresholdDb = -3f,
+            ratio = 8f,
+            attackMs = 5f,
+            releaseMs = 100f
+        ),
+        punchyDynamics = PunchyDynamicsSettings(
+            enabled = true,
+            band0 = MbcBandSettings(
+                thresholdDb = -15f,
+                ratio = 1.75f,
+                preGainDb = 2.5f,
+                attackMs = 10f,
+                releaseMs = 120f,
+                kneeDb = 6f
+            ),
+            midHigh = MbcBandSettings(
+                thresholdDb = -20f,
+                ratio = 2.75f,
+                preGainDb = 0f,
+                attackMs = 10f,
+                releaseMs = 120f,
+                kneeDb = 6f
+            ),
+            limiter = LimiterSettings(
+                enabled = true,
+                thresholdDb = -1.5f,
+                ratio = 9f,
+                attackMs = 2f,
+                releaseMs = 65f
+            )
+        )
     )
 
     /** Horeg lembut di sub-bass, nendang di 63–125 Hz, tetap jernih & anti-over. */
@@ -289,7 +348,7 @@ object ConfigJson {
         )
     }
 
-    private fun encodeMbcBand(band: MbcBandSettings): JSONObject = JSONObject().apply {
+    internal fun encodeMbcBand(band: MbcBandSettings): JSONObject = JSONObject().apply {
         put("thresholdDb", band.thresholdDb.toDouble())
         put("ratio", band.ratio.toDouble())
         put("preGainDb", band.preGainDb.toDouble())
@@ -349,6 +408,7 @@ class PresetRepository(context: Context) {
                     if (name.isEmpty()) continue
                     val gains = obj.optJSONArray("gains")?.let { parseGains(it) } ?: continue
                     val id = obj.optString("id").trim().ifEmpty { presetIdForName(name) }
+                    val punchyDefaults = PunchyDynamicsSettings()
                     add(
                         EqPreset(
                             id = id,
@@ -358,6 +418,22 @@ class PresetRepository(context: Context) {
                             bassBoost = obj.optDouble("bassBoost", 0.0).toFloat(),
                             virtualizer = obj.optDouble("virtualizer", 0.0).toFloat(),
                             balance = obj.optDouble("balance", 0.0).toFloat(),
+                            masterVolumeDb = if (obj.has("masterVolumeDb")) {
+                                obj.optDouble("masterVolumeDb", -1.5).toFloat()
+                            } else {
+                                null
+                            },
+                            mbc = obj.optJSONObject("mbc")?.let { parseMbc(it) },
+                            limiter = obj.optJSONObject("limiter")?.let { parseLimiter(it, LimiterSettings()) },
+                            punchyDynamics = obj.optJSONObject("punchyDynamics")?.let { p ->
+                                PunchyDynamicsSettings(
+                                    enabled = p.optBoolean("enabled", punchyDefaults.enabled),
+                                    band0 = p.optJSONObject("band0")?.let { parseMbcBand(it) } ?: punchyDefaults.band0,
+                                    midHigh = p.optJSONObject("midHigh")?.let { parseMbcBand(it) } ?: punchyDefaults.midHigh,
+                                    limiter = p.optJSONObject("limiter")?.let { parseLimiter(it, punchyDefaults.limiter) }
+                                        ?: punchyDefaults.limiter
+                                ).sanitized()
+                            },
                             builtIn = false
                         ).sanitized()
                     )
@@ -405,6 +481,35 @@ class PresetRepository(context: Context) {
         return EqSettings.normalizeGains(values)
     }
 
+    private fun parseMbcBand(obj: JSONObject): MbcBandSettings = MbcBandSettings(
+        thresholdDb = obj.optDouble("thresholdDb", -18.0).toFloat(),
+        ratio = obj.optDouble("ratio", 2.5).toFloat(),
+        preGainDb = obj.optDouble("preGainDb", 0.0).toFloat(),
+        attackMs = obj.optDouble("attackMs", 10.0).toFloat(),
+        releaseMs = obj.optDouble("releaseMs", 120.0).toFloat(),
+        kneeDb = obj.optDouble("kneeDb", 6.0).toFloat()
+    ).sanitized()
+
+    private fun parseMbc(obj: JSONObject): MbcSettings = MbcSettings(
+        enabled = obj.optBoolean("enabled", true),
+        thresholdDb = obj.optDouble("thresholdDb", -18.0).toFloat(),
+        ratio = obj.optDouble("ratio", 1.75).toFloat(),
+        attackMs = obj.optDouble("attackMs", 15.0).toFloat(),
+        releaseMs = obj.optDouble("releaseMs", 180.0).toFloat(),
+        kneeDb = obj.optDouble("kneeDb", 6.0).toFloat(),
+        preGainDb = obj.optDouble("preGainDb", 0.0).toFloat(),
+        band0 = obj.optJSONObject("band0")?.let { parseMbcBand(it) },
+        midHigh = obj.optJSONObject("midHigh")?.let { parseMbcBand(it) }
+    ).sanitized()
+
+    private fun parseLimiter(obj: JSONObject, fallback: LimiterSettings): LimiterSettings = LimiterSettings(
+        enabled = obj.optBoolean("enabled", fallback.enabled),
+        thresholdDb = obj.optDouble("thresholdDb", fallback.thresholdDb.toDouble()).toFloat(),
+        ratio = obj.optDouble("ratio", fallback.ratio.toDouble()).toFloat(),
+        attackMs = obj.optDouble("attackMs", fallback.attackMs.toDouble()).toFloat(),
+        releaseMs = obj.optDouble("releaseMs", fallback.releaseMs.toDouble()).toFloat()
+    ).sanitized()
+
     private fun encodeJson(presets: List<EqPreset>): String {
         val array = JSONArray()
         presets.forEach { preset ->
@@ -416,6 +521,43 @@ class PresetRepository(context: Context) {
             obj.put("bassBoost", preset.bassBoost.toDouble())
             obj.put("virtualizer", preset.virtualizer.toDouble())
             obj.put("balance", preset.balance.toDouble())
+            preset.masterVolumeDb?.let { obj.put("masterVolumeDb", it.toDouble()) }
+            preset.mbc?.let { m ->
+                obj.put("mbc", JSONObject().apply {
+                    put("enabled", m.enabled)
+                    put("thresholdDb", m.thresholdDb.toDouble())
+                    put("ratio", m.ratio.toDouble())
+                    put("attackMs", m.attackMs.toDouble())
+                    put("releaseMs", m.releaseMs.toDouble())
+                    put("kneeDb", m.kneeDb.toDouble())
+                    put("preGainDb", m.preGainDb.toDouble())
+                    m.band0?.let { put("band0", ConfigJson.encodeMbcBand(it)) }
+                    m.midHigh?.let { put("midHigh", ConfigJson.encodeMbcBand(it)) }
+                })
+            }
+            preset.limiter?.let { l ->
+                obj.put("limiter", JSONObject().apply {
+                    put("enabled", l.enabled)
+                    put("thresholdDb", l.thresholdDb.toDouble())
+                    put("ratio", l.ratio.toDouble())
+                    put("attackMs", l.attackMs.toDouble())
+                    put("releaseMs", l.releaseMs.toDouble())
+                })
+            }
+            preset.punchyDynamics?.let { p ->
+                obj.put("punchyDynamics", JSONObject().apply {
+                    put("enabled", p.enabled)
+                    put("band0", ConfigJson.encodeMbcBand(p.band0))
+                    put("midHigh", ConfigJson.encodeMbcBand(p.midHigh))
+                    put("limiter", JSONObject().apply {
+                        put("enabled", p.limiter.enabled)
+                        put("thresholdDb", p.limiter.thresholdDb.toDouble())
+                        put("ratio", p.limiter.ratio.toDouble())
+                        put("attackMs", p.limiter.attackMs.toDouble())
+                        put("releaseMs", p.limiter.releaseMs.toDouble())
+                    })
+                })
+            }
             array.put(obj)
         }
         return array.toString()

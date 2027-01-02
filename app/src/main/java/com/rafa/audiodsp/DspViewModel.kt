@@ -94,6 +94,10 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 eqGains = initialPreset.gains,
                 preampDb = initialPreset.preampDb,
+                masterVolumeDb = initialPreset.masterVolumeDb ?: it.masterVolumeDb,
+                mbc = initialPreset.mbc ?: it.mbc,
+                limiter = initialPreset.limiter ?: it.limiter,
+                punchyDynamics = initialPreset.punchyDynamics ?: it.punchyDynamics,
                 fx = it.fx.copy(
                     bassBoost = initialPreset.bassBoost,
                     virtualizer = initialPreset.virtualizer,
@@ -555,11 +559,15 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun applyPreset(preset: EqPreset) {
         val safe = preset.sanitized()
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            state.copy(
                 eqGains = safe.gains,
                 preampDb = safe.preampDb,
-                fx = it.fx.copy(
+                masterVolumeDb = safe.masterVolumeDb ?: state.masterVolumeDb,
+                mbc = safe.mbc ?: state.mbc,
+                limiter = safe.limiter ?: state.limiter,
+                punchyDynamics = safe.punchyDynamics ?: state.punchyDynamics,
+                fx = state.fx.copy(
                     bassBoost = safe.bassBoost,
                     virtualizer = safe.virtualizer,
                     balance = safe.balance
@@ -590,6 +598,10 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             bassBoost = state.fx.bassBoost,
             virtualizer = state.fx.virtualizer,
             balance = state.fx.balance,
+            masterVolumeDb = state.masterVolumeDb,
+            mbc = state.mbc,
+            limiter = state.limiter,
+            punchyDynamics = state.punchyDynamics,
             builtIn = false
         ).sanitized()
         val updatedUser = repository.saveUserPreset(preset)
@@ -643,6 +655,10 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             bassBoost = settings.fx.bassBoost,
             virtualizer = settings.fx.virtualizer,
             balance = settings.fx.balance,
+            masterVolumeDb = settings.masterVolumeDb,
+            mbc = settings.mbc,
+            limiter = settings.limiter,
+            punchyDynamics = settings.punchyDynamics,
             builtIn = false
         ).sanitized()
         val updatedUser = repository.saveUserPreset(preset)
