@@ -48,8 +48,8 @@ android {
         applicationId = "com.rafa.audiodsp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "2.2.7"
+        versionCode = 12
+        versionName = "2.2.8"
         buildConfigField("String", "LICENSE_SALT", "\"$licenseSalt\"")
         buildConfigField("int", "TRIAL_DAYS", "7")
     }
