@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,12 +29,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 
 /**
@@ -48,8 +54,13 @@ fun Rack3FxScreen(
     spatial8dSpeedHz: Float = 0.18f,
     onToggleSpatial8d: () -> Unit = {},
     onSpatial8dSpeedChange: (Float) -> Unit = {},
+    spectrumState: StateFlow<SpectrumState>? = null,
+    hasRecordAudioPermission: Boolean = false,
+    onRequestRecordAudio: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val fallbackSpectrumFlow = remember { MutableStateFlow(SpectrumState()) }
+    val spectrum by (spectrumState ?: fallbackSpectrumFlow).collectAsStateWithLifecycle()
     val fx = state.fx
     val active = !fx.bypass
 
@@ -81,6 +92,14 @@ fun Rack3FxScreen(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.weight(1f))
+                if (!hasRecordAudioPermission) {
+                    ConsoleActionButton(
+                        text = "IZINKAN MIC",
+                        accent = ConsolePalette.Pink,
+                        onClick = onRequestRecordAudio,
+                        modifier = Modifier.height(22.dp)
+                    )
+                }
                 TogglePill(
                     text = "8D SPATIAL",
                     active = spatial8dEnabled,
@@ -117,7 +136,12 @@ fun Rack3FxScreen(
                 enabled = active,
                 modifier = Modifier.weight(1f)
             ) {
-                BassBoostVisual(fx.bassBoost, active)
+                BassBoostVisual(
+                    strength = fx.bassBoost,
+                    active = active,
+                    spectrumBands = spectrum.bands,
+                    ecoMode = state.batterySaverEnabled
+                )
                 RotaryKnob(
                     label = "SUB",
                     value = fx.bassBoost,
@@ -149,7 +173,12 @@ fun Rack3FxScreen(
                 enabled = active,
                 modifier = Modifier.weight(1f)
             ) {
-                StereoStageVisual(fx.virtualizer, active)
+                StereoStageVisual(
+                    width = fx.virtualizer,
+                    active = active,
+                    spectrumBands = spectrum.bands,
+                    ecoMode = state.batterySaverEnabled
+                )
                 RotaryKnob(
                     label = "WIDTH",
                     value = fx.virtualizer,
@@ -181,7 +210,12 @@ fun Rack3FxScreen(
                 enabled = active,
                 modifier = Modifier.weight(1f)
             ) {
-                BalanceVisual(fx.balance, active)
+                BalanceVisual(
+                    balance = fx.balance,
+                    active = active,
+                    spectrumBands = spectrum.bands,
+                    ecoMode = state.batterySaverEnabled
+                )
                 RotaryKnob(
                     label = "PAN",
                     value = fx.balance,
@@ -307,9 +341,14 @@ private fun balanceLabel(balance: Float): String = when {
     else -> "L ${(-balance).toInt()}"
 }
 
-/** Kurva shelf bass yang naik sesuai strength (20 Hz – 20 kHz). */
+/** Kurva shelf bass + spectrum LED kolom (model segmented column). */
 @Composable
-private fun BassBoostVisual(strength: Float, active: Boolean) {
+private fun BassBoostVisual(
+    strength: Float,
+    active: Boolean,
+    spectrumBands: List<Float> = emptyList(),
+    ecoMode: Boolean = false
+) {
     val color = if (active) ConsolePalette.Gold else ConsolePalette.TextDim
     Box(
         modifier = Modifier
@@ -331,6 +370,41 @@ private fun BassBoostVisual(strength: Float, active: Boolean) {
                 drawLine(grid, Offset(x, 0f), Offset(x, h), 1f)
             }
             drawLine(grid, Offset(0f, midY), Offset(w, midY), 1f)
+
+            // Spectrum model: kolom LED bersegmen, hangat di bass
+            if (spectrumBands.isNotEmpty()) {
+                val count = if (ecoMode) 15 else 30
+                val baseY = h - 1.dp.toPx()
+                val maxH = usableH * 0.56f
+                val segments = 7
+                val segH = (maxH / segments).coerceAtLeast(1f)
+                val gapX = 0.7.dp.toPx()
+                val barW = (w / count - gapX).coerceAtLeast(1f)
+                for (i in 0 until count) {
+                    val raw = if (ecoMode) {
+                        (spectrumBands.getOrElse(i * 2) { 0f } + spectrumBands.getOrElse(i * 2 + 1) { 0f }) * 0.5f
+                    } else {
+                        spectrumBands.getOrElse(i) { 0f }
+                    }.coerceIn(0f, 1f)
+                    if (raw <= 0.012f) continue
+                    val lit = (raw * segments).toInt().coerceIn(1, segments)
+                    val x = i * (w / count) + gapX * 0.5f
+                    for (s in 0 until lit) {
+                        val intensity = s / (segments - 1f)
+                        val segColor = if (active) {
+                            lerp(Color(0xFF6A4418), ConsolePalette.GoldBright, intensity)
+                        } else {
+                            ConsolePalette.TextDim
+                        }
+                        val y = baseY - (s + 1) * segH
+                        drawRect(
+                            color = segColor.copy(alpha = (0.18f + intensity * 0.42f) * (0.35f + raw * 0.65f)),
+                            topLeft = Offset(x, y + 0.5.dp.toPx()),
+                            size = Size(barW, (segH - 1.dp.toPx()).coerceAtLeast(1f))
+                        )
+                    }
+                }
+            }
 
             val boost = (strength / 1000f) * usableH * 0.48f
             val path = Path()
@@ -355,9 +429,14 @@ private fun BassBoostVisual(strength: Float, active: Boolean) {
     }
 }
 
-/** Panggung stereo L/R yang melebar sesuai width. */
+/** Panggung stereo L/R + spectrum cermin (model mirrored bars). */
 @Composable
-private fun StereoStageVisual(width: Float, active: Boolean) {
+private fun StereoStageVisual(
+    width: Float,
+    active: Boolean,
+    spectrumBands: List<Float> = emptyList(),
+    ecoMode: Boolean = false
+) {
     val color = if (active) ConsolePalette.Cyan else ConsolePalette.TextDim
     Box(
         modifier = Modifier
@@ -379,6 +458,48 @@ private fun StereoStageVisual(width: Float, active: Boolean) {
                 drawLine(grid, Offset(x, 0f), Offset(x, h), 1f)
             }
             drawLine(grid, Offset(cx, 0f), Offset(cx, h), 1f)
+
+            // Spectrum model: wave cermin atas-bawah (stereo spectrum wave)
+            if (spectrumBands.isNotEmpty()) {
+                val samples = if (ecoMode) 32 else 64
+                val maxAmp = (minOf(cy - 8.dp.toPx(), h - cy - 2.dp.toPx())).coerceAtLeast(4.dp.toPx())
+                val widthScale = 0.78f + 0.22f * (width / 1000f).coerceIn(0f, 1f)
+                val topPoints = ArrayList<Offset>(samples)
+                val bottomPoints = ArrayList<Offset>(samples)
+                for (i in 0 until samples) {
+                    val t = i.toFloat() / (samples - 1)
+                    val raw = interpolateBand(spectrumBands, t, smooth = true).coerceIn(0f, 1f)
+                    val amp = raw * maxAmp * widthScale
+                    val x = w * t
+                    topPoints.add(Offset(x, cy - amp))
+                    bottomPoints.add(Offset(x, cy + amp))
+                }
+                val area = Path()
+                topPoints.forEachIndexed { index, point ->
+                    if (index == 0) area.moveTo(point.x, point.y) else area.lineTo(point.x, point.y)
+                }
+                for (i in bottomPoints.indices.reversed()) {
+                    area.lineTo(bottomPoints[i].x, bottomPoints[i].y)
+                }
+                area.close()
+                val waveColor = if (active) ConsolePalette.Cyan else ConsolePalette.TextDim
+                drawPath(area, color = waveColor.copy(alpha = if (active) 0.10f else 0.04f))
+
+                val upper = Path()
+                topPoints.forEachIndexed { index, point ->
+                    if (index == 0) upper.moveTo(point.x, point.y) else upper.lineTo(point.x, point.y)
+                }
+                val lower = Path()
+                bottomPoints.forEachIndexed { index, point ->
+                    if (index == 0) lower.moveTo(point.x, point.y) else lower.lineTo(point.x, point.y)
+                }
+                val glow = if (active) 0.18f else 0.06f
+                val strokeMain = if (active) 0.9f else 0.32f
+                drawPath(upper, waveColor.copy(alpha = glow), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(lower, waveColor.copy(alpha = glow), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(upper, waveColor.copy(alpha = strokeMain), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(lower, waveColor.copy(alpha = strokeMain), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
+            }
 
             val left = Offset(cx - spread, cy)
             val right = Offset(cx + spread, cy)
@@ -404,9 +525,14 @@ private fun StereoStageVisual(width: Float, active: Boolean) {
     }
 }
 
-/** Indikator balance L/C/R. */
+/** Indikator balance L/C/R + spectrum ribbon (model smooth waveform). */
 @Composable
-private fun BalanceVisual(balance: Float, active: Boolean) {
+private fun BalanceVisual(
+    balance: Float,
+    active: Boolean,
+    spectrumBands: List<Float> = emptyList(),
+    ecoMode: Boolean = false
+) {
     val color = if (active) ConsolePalette.Pink else ConsolePalette.TextDim
     Box(
         modifier = Modifier
@@ -419,26 +545,67 @@ private fun BalanceVisual(balance: Float, active: Boolean) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val cy = h * 0.58f
             val pad = 10.dp.toPx()
             val barW = (w - pad * 2).coerceAtLeast(1f)
             val cx = pad + barW / 2f
-            val barH = 8.dp.toPx()
+            val trayY = h * 0.80f
+            val barH = 6.dp.toPx()
+            val waveBaseY = h * 0.44f
+
+            // Spectrum model: spectrum wave, bobot L/R mengikuti balance
+            if (spectrumBands.isNotEmpty()) {
+                val pan = (balance / 100f).coerceIn(-1f, 1f)
+                val leftGain = if (pan > 0f) 1f - pan * 0.78f else 1f
+                val rightGain = if (pan < 0f) 1f + pan * 0.78f else 1f
+                val maxAmp = (h * 0.27f).coerceAtLeast(4.dp.toPx())
+                val samples = if (ecoMode) 32 else 64
+                val points = ArrayList<Offset>(samples)
+                for (i in 0 until samples) {
+                    val t = i.toFloat() / (samples - 1)
+                    val raw = interpolateBand(spectrumBands, t, smooth = true).coerceIn(0f, 1f)
+                    val sideMix = smoothStep(((t - 0.32f) / 0.36f).coerceIn(0f, 1f))
+                    val gain = leftGain * (1f - sideMix) + rightGain * sideMix
+                    val amp = raw * gain * maxAmp
+                    points.add(Offset(pad + barW * t, waveBaseY - amp))
+                }
+                val waveColor = if (active) ConsolePalette.Pink else ConsolePalette.TextDim
+                val fill = Path()
+                fill.moveTo(pad, waveBaseY)
+                points.forEach { point -> fill.lineTo(point.x, point.y) }
+                fill.lineTo(pad + barW, waveBaseY)
+                fill.close()
+                drawPath(fill, color = waveColor.copy(alpha = if (active) 0.14f else 0.05f))
+
+                val wave = Path()
+                points.forEachIndexed { index, point ->
+                    if (index == 0) wave.moveTo(point.x, point.y) else wave.lineTo(point.x, point.y)
+                }
+                drawPath(
+                    wave,
+                    color = waveColor.copy(alpha = if (active) 0.18f else 0.06f),
+                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawPath(
+                    wave,
+                    color = waveColor.copy(alpha = if (active) 0.9f else 0.32f),
+                    style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
 
             // Skala tick
             for (i in -4..4) {
                 val x = cx + (barW / 2f) * (i / 4f)
                 drawLine(
                     color = Color(0xFF33293A),
-                    start = Offset(x, cy + barH / 2f + 2.dp.toPx()),
-                    end = Offset(x, cy + barH / 2f + (if (i == 0) 7.dp else 4.dp).toPx()),
+                    start = Offset(x, trayY + barH / 2f + 1.5.dp.toPx()),
+                    end = Offset(x, trayY + barH / 2f + (if (i == 0) 6.dp else 3.5.dp).toPx()),
                     strokeWidth = 1.dp.toPx()
                 )
             }
             // Track
             drawRoundRect(
                 color = Color(0xFF0A0810),
-                topLeft = Offset(pad, cy - barH / 2f),
+                topLeft = Offset(pad, trayY - barH / 2f),
                 size = Size(barW, barH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2f, barH / 2f)
             )
@@ -447,13 +614,13 @@ private fun BalanceVisual(balance: Float, active: Boolean) {
             val fillW = abs(markerX - cx).coerceAtLeast(1f)
             drawRoundRect(
                 color = color.copy(alpha = 0.85f),
-                topLeft = Offset(startX, cy - barH / 2f),
+                topLeft = Offset(startX, trayY - barH / 2f),
                 size = Size(fillW, barH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2f, barH / 2f)
             )
             // Center + marker
-            drawLine(Color(0xFF6B5A75), Offset(cx, cy - 11.dp.toPx()), Offset(cx, cy + 11.dp.toPx()), 1.dp.toPx())
-            drawLine(color, Offset(markerX, cy - 12.dp.toPx()), Offset(markerX, cy + 12.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+            drawLine(Color(0xFF6B5A75), Offset(cx, trayY - 8.dp.toPx()), Offset(cx, trayY + 8.dp.toPx()), 1.dp.toPx())
+            drawLine(color, Offset(markerX, trayY - 9.dp.toPx()), Offset(markerX, trayY + 9.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
         }
         FxVisualLabels(
             left = "L",
@@ -462,4 +629,21 @@ private fun BalanceVisual(balance: Float, active: Boolean) {
             color = color
         )
     }
+}
+
+private fun smoothStep(v: Float): Float {
+    val c = v.coerceIn(0f, 1f)
+    return c * c * (3f - 2f * c)
+}
+
+private fun interpolateBand(bands: List<Float>, t: Float, smooth: Boolean = false): Float {
+    if (bands.isEmpty()) return 0f
+    val last = bands.size - 1
+    val pos = t.coerceIn(0f, 1f) * last
+    val idx = pos.toInt().coerceIn(0, last)
+    val next = (idx + 1).coerceIn(0, last)
+    val frac = pos - idx
+    val blend = if (smooth) smoothStep(frac) else frac
+    return (bands.getOrElse(idx) { 0f } * (1f - blend) + bands.getOrElse(next) { 0f } * blend)
+        .coerceIn(0f, 1f)
 }

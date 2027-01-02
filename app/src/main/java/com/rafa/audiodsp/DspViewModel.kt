@@ -56,7 +56,16 @@ data class UiState(
     val batterySaverEnabled: Boolean = false,
     val spatial8dEnabled: Boolean = false,
     val spatial8dSpeedHz: Float = 0.18f,
-    val floatingControllerEnabled: Boolean = false
+    val floatingControllerEnabled: Boolean = false,
+    val analyzerCaptureActive: Boolean = false
+)
+
+private data class SpectrumVisibility(
+    val eqVisible: Boolean = false,
+    val dynamicsVisible: Boolean = false,
+    val analyzerVisible: Boolean = false,
+    val foreground: Boolean = true,
+    val fxVisible: Boolean = false
 )
 
 class DspViewModel(application: Application) : AndroidViewModel(application) {
@@ -64,7 +73,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     private val engine = DspAudioEngine.getInstance()
     private val repository = PresetRepository(application)
     private val deviceManager = AudioDeviceProfileManager(application)
-    private val analyzer = SpectrumAnalyzer()
+    private val analyzer = SpectrumAnalyzer.shared
     private val licenseManager = LicenseManager.getInstance(application)
 
     private val _uiState = MutableStateFlow(UiState())
@@ -76,7 +85,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
     private var spatialJob: Job? = null
     private var virtualizerBefore8d: Float? = null
     private var clipGuardTrimDb = 0f
-    private var lastSpectrumVisibility = Triple(false, false, true)
+    private var lastSpectrumVisibility = SpectrumVisibility()
 
     init {
         val userPresets = repository.loadUserPresets()
@@ -167,6 +176,22 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
             engine.externalApplyEvents.collect { refreshFromEngine() }
         }
 
+        viewModelScope.launch {
+            PlaybackCaptureService.state.collect { capture ->
+                val wasActive = _uiState.value.analyzerCaptureActive
+                _uiState.update { it.copy(analyzerCaptureActive = capture.active) }
+                capture.error?.let { message ->
+                    reportStatus(message, isError = true)
+                }
+                if (capture.active && !wasActive) {
+                    reportStatus("Analyzer capture aktif (visualizer saja, tanpa output suara)", isError = false)
+                } else if (!capture.active && wasActive && capture.error == null) {
+                    reportStatus("Analyzer capture dihentikan", isError = false)
+                }
+                resyncSpectrumLifecycle()
+            }
+        }
+
         deviceManager.startListening { onAudioDeviceChanged() }
         viewModelScope.launch {
             while (true) {
@@ -230,11 +255,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         val current = licenseManager.refresh()
         if (previous.dspAllowed && !current.dspAllowed) {
             engine.setEnabled(false)
-            syncSpectrumLifecycle(
-                eqVisible = lastSpectrumVisibility.first,
-                analyzerVisible = lastSpectrumVisibility.second,
-                foreground = lastSpectrumVisibility.third
-            )
+            resyncSpectrumLifecycle()
             _uiState.update {
                 it.copy(
                     license = current,
@@ -325,11 +346,7 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBatterySaverEnabled(enabled: Boolean) {
         _uiState.update { it.copy(batterySaverEnabled = enabled) }
-        syncSpectrumLifecycle(
-            eqVisible = lastSpectrumVisibility.first,
-            analyzerVisible = lastSpectrumVisibility.second,
-            foreground = lastSpectrumVisibility.third
-        )
+        resyncSpectrumLifecycle()
     }
 
     // ---------- 8D Spatial ----------
@@ -431,19 +448,48 @@ class DspViewModel(application: Application) : AndroidViewModel(application) {
         scheduleApply(immediate = true)
     }
 
-    fun syncSpectrumLifecycle(eqVisible: Boolean, analyzerVisible: Boolean, foreground: Boolean = true) {
-        lastSpectrumVisibility = Triple(eqVisible, analyzerVisible, foreground)
+    fun syncSpectrumLifecycle(
+        eqVisible: Boolean,
+        analyzerVisible: Boolean,
+        foreground: Boolean = true,
+        dynamicsVisible: Boolean = false,
+        fxVisible: Boolean = false
+    ) {
+        lastSpectrumVisibility = SpectrumVisibility(
+            eqVisible = eqVisible,
+            dynamicsVisible = dynamicsVisible,
+            analyzerVisible = analyzerVisible,
+            foreground = foreground,
+            fxVisible = fxVisible
+        )
         val permissionGranted = hasRecordAudioPermission()
         val state = _uiState.value
-        val spectrumRequested = analyzerVisible ||
+        val spectrumRequested = analyzerVisible || dynamicsVisible || fxVisible ||
             (eqVisible && state.showEqSpectrumMeter && !state.batterySaverEnabled)
         val shouldRun = foreground && permissionGranted && licenseManager.refresh().dspAllowed && spectrumRequested
+        val captureActive = PlaybackCaptureService.state.value.active
 
         if (shouldRun) {
-            startSpectrum()
+            if (captureActive) {
+                // Jangan jalankan Visualizer bersamaan dengan feed PCM capture.
+                stopSpectrum()
+            } else {
+                startSpectrum()
+            }
         } else {
             stopSpectrum()
         }
+    }
+
+    private fun resyncSpectrumLifecycle() {
+        val visibility = lastSpectrumVisibility
+        syncSpectrumLifecycle(
+            eqVisible = visibility.eqVisible,
+            dynamicsVisible = visibility.dynamicsVisible,
+            analyzerVisible = visibility.analyzerVisible,
+            foreground = visibility.foreground,
+            fxVisible = visibility.fxVisible
+        )
     }
 
     // ---------- Rack 1: EQ & Pre-Amp ----------

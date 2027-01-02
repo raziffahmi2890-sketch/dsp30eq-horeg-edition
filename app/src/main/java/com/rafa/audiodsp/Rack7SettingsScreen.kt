@@ -1,9 +1,16 @@
 package com.rafa.audiodsp
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -18,6 +25,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 
 /** Rack Settings: konfigurasi tambahan aplikasi seperti Floating Controller. */
 @Composable
@@ -27,6 +35,28 @@ fun Rack7SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val projectionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            PlaybackCaptureService.start(context, result.resultCode, data)
+        } else {
+            viewModel.reportStatus("Persetujuan capture analyzer dibatalkan", isError = true)
+        }
+    }
+    val recordPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                projectionLauncher.launch(manager.createScreenCaptureIntent())
+            }
+        } else {
+            viewModel.reportStatus("Izin RECORD_AUDIO diperlukan untuk capture analyzer", isError = true)
+        }
+    }
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -112,6 +142,39 @@ fun Rack7SettingsScreen(
                         onClick = {
                             val next = if (state.engineMode == EngineMode.SYSTEM_GLOBAL) EngineMode.IIR_INTERNAL else EngineMode.SYSTEM_GLOBAL
                             viewModel.setEngineMode(next)
+                        }
+                    )
+                }
+
+                // Sumber spectrum analyzer dari AudioPlaybackCapture (visualizer saja)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Analyzer Capture", color = ConsolePalette.TextPrimary, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                        Text("Spectrum dari audio sistem (tanpa output suara)", color = ConsolePalette.TextDim, fontSize = 7.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    TogglePill(
+                        text = if (state.analyzerCaptureActive) "ON" else "OFF",
+                        active = state.analyzerCaptureActive,
+                        accent = ConsolePalette.Cyan,
+                        onClick = {
+                            if (state.analyzerCaptureActive) {
+                                PlaybackCaptureService.stop(context)
+                            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                                viewModel.reportStatus("Analyzer Capture membutuhkan Android 10 ke atas", isError = true)
+                            } else if (ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                projectionLauncher.launch(manager.createScreenCaptureIntent())
+                            }
                         }
                     )
                 }

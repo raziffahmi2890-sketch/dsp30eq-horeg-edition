@@ -202,6 +202,23 @@ class DspLogicTest {
     }
 
     @Test
+    fun pcmSpectrum_mendeteksi_nada_1khz_dan_senyap() {
+        val n = PcmSpectrum.FFT_SIZE
+        val samples = FloatArray(n) { i ->
+            0.5f * kotlin.math.sin(2.0 * kotlin.math.PI * 1000.0 * i / 48000.0).toFloat()
+        }
+        val result = PcmSpectrum.analyze(samples, 48000, FloatArray(30))
+        assertTrue(result.level > 0.2f)
+        val dominant = result.bands.indices.maxByOrNull { result.bands[it] } ?: -1
+        assertTrue("Band dominan di sekitar 1 kHz, dapat $dominant", dominant in 14..18)
+        assertTrue(result.bands[dominant] > 0.05f)
+
+        val silent = PcmSpectrum.analyze(FloatArray(n), 48000, FloatArray(30))
+        assertEquals(0f, silent.level, 0.0001f)
+        assertEquals(0f, silent.bands.maxOrNull() ?: 0f, 0.0001f)
+    }
+
+    @Test
     fun quickPresetIds_tersedia_di_library() {
         val ids = EqPresets.builtIn.map { it.id }.toSet()
         DspForegroundService.QUICK_PRESETS.forEach { (id, _) ->

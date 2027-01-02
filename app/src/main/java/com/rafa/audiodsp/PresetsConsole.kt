@@ -2,6 +2,7 @@ package com.rafa.audiodsp
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,8 +29,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -337,7 +347,13 @@ fun Rack4PresetScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("ACTIVE", color = ConsolePalette.TextDim, fontSize = 6.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    DeviceTypeIcon(
+                        type = state.activeDeviceType,
+                        color = ConsolePalette.GoldBright,
+                        size = 14.dp
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         "${state.output.deviceName} • ${state.activeDeviceType.label}",
                         color = ConsolePalette.TextPrimary,
@@ -380,6 +396,11 @@ fun Rack4PresetScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            DeviceTypeIcon(
+                                type = type,
+                                color = if (isActive) ConsolePalette.GoldBright else ConsolePalette.TextMuted,
+                                size = 18.dp
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     type.label,
@@ -410,6 +431,108 @@ fun Rack4PresetScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Ikon jenis perangkat output pada kartu Device Profile. */
+@Composable
+private fun DeviceTypeIcon(type: DeviceProfileType, color: Color, size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = 1.4.dp.toPx()
+        when (type) {
+            DeviceProfileType.BLUETOOTH -> {
+                // Simbol Bluetooth
+                val path = Path().apply {
+                    moveTo(0.50f * w, 0.08f * h)
+                    lineTo(0.78f * w, 0.32f * h)
+                    lineTo(0.22f * w, 0.68f * h)
+                    moveTo(0.50f * w, 0.92f * h)
+                    lineTo(0.78f * w, 0.68f * h)
+                    lineTo(0.22f * w, 0.32f * h)
+                    moveTo(0.50f * w, 0.08f * h)
+                    lineTo(0.50f * w, 0.92f * h)
+                }
+                drawPath(
+                    path,
+                    color = color,
+                    style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+            DeviceProfileType.SPEAKER -> {
+                // Speaker + gelombang suara
+                val body = Path().apply {
+                    moveTo(0.10f * w, 0.38f * h)
+                    lineTo(0.32f * w, 0.38f * h)
+                    lineTo(0.56f * w, 0.16f * h)
+                    lineTo(0.56f * w, 0.84f * h)
+                    lineTo(0.32f * w, 0.62f * h)
+                    lineTo(0.10f * w, 0.62f * h)
+                    close()
+                }
+                drawPath(body, color = color.copy(alpha = 0.18f))
+                drawPath(body, color = color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                val waveStroke = Stroke(stroke * 0.9f, cap = StrokeCap.Round)
+                drawArc(
+                    color = color,
+                    startAngle = -42f,
+                    sweepAngle = 84f,
+                    useCenter = false,
+                    topLeft = Offset(0.34f * w, 0.24f * h),
+                    size = Size(0.36f * w, 0.52f * h),
+                    style = waveStroke
+                )
+                drawArc(
+                    color = color.copy(alpha = 0.75f),
+                    startAngle = -40f,
+                    sweepAngle = 80f,
+                    useCenter = false,
+                    topLeft = Offset(0.30f * w, 0.10f * h),
+                    size = Size(0.62f * w, 0.80f * h),
+                    style = waveStroke
+                )
+            }
+            DeviceProfileType.WIRED_HEADSET -> {
+                // Headset wired: busur kepala + earcup
+                drawArc(
+                    color = color,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(0.16f * w, 0.14f * h),
+                    size = Size(0.68f * w, 0.68f * h),
+                    style = Stroke(stroke, cap = StrokeCap.Round)
+                )
+                val cupStroke = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawRoundRect(
+                    color = color.copy(alpha = 0.22f),
+                    topLeft = Offset(0.10f * w, 0.52f * h),
+                    size = Size(0.22f * w, 0.38f * h),
+                    cornerRadius = CornerRadius(0.10f * w, 0.10f * w)
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(0.10f * w, 0.52f * h),
+                    size = Size(0.22f * w, 0.38f * h),
+                    cornerRadius = CornerRadius(0.10f * w, 0.10f * w),
+                    style = cupStroke
+                )
+                drawRoundRect(
+                    color = color.copy(alpha = 0.22f),
+                    topLeft = Offset(0.68f * w, 0.52f * h),
+                    size = Size(0.22f * w, 0.38f * h),
+                    cornerRadius = CornerRadius(0.10f * w, 0.10f * w)
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(0.68f * w, 0.52f * h),
+                    size = Size(0.22f * w, 0.38f * h),
+                    cornerRadius = CornerRadius(0.10f * w, 0.10f * w),
+                    style = cupStroke
+                )
             }
         }
     }

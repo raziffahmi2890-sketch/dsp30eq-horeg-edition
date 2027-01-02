@@ -189,10 +189,40 @@ class SpectrumAnalyzer {
         _state.value = SpectrumState()
     }
 
-    private companion object {
-        const val MIN_FREQ = 25f
-        const val MAX_FREQ = 20000f
-        const val DEFAULT_SAMPLE_RATE_MHZ = 44_100_000
-        const val FFT_MAGNITUDE_SCALE = 170f
+    /** Feed PCM mono dari AudioPlaybackCapture (tanpa output suara). */
+    fun pushPcm(samples: FloatArray, sampleRate: Int) {
+        val result = synchronized(smoothedLock) {
+            PcmSpectrum.analyze(samples, sampleRate, smoothed)
+        }
+        _state.update { current ->
+            current.copy(
+                bands = result.bands,
+                level = result.level,
+                peak = max(result.level * 0.75f, current.peak * 0.82f),
+                instantPeak = result.instantPeak,
+                isActive = true,
+                permissionRequired = false,
+                error = null
+            )
+        }
+    }
+
+    /** Dipanggil service saat capture analyzer berhenti. */
+    @Synchronized
+    fun onCaptureStopped() {
+        if (visualizer == null) {
+            synchronized(smoothedLock) {
+                smoothed = FloatArray(Frequencies.BAND_COUNT)
+            }
+            _state.value = SpectrumState()
+        }
+    }
+
+    companion object {
+        val shared: SpectrumAnalyzer by lazy { SpectrumAnalyzer() }
+        private const val MIN_FREQ = 25f
+        private const val MAX_FREQ = 20000f
+        private const val DEFAULT_SAMPLE_RATE_MHZ = 44_100_000
+        private const val FFT_MAGNITUDE_SCALE = 170f
     }
 }

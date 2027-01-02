@@ -31,10 +31,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -49,6 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 private data class DynamicsKnobSpec(
@@ -77,8 +82,13 @@ fun Rack2DynamicsScreen(
     onToggleClipGuard: () -> Unit = {},
     onToggleBatterySaver: () -> Unit = {},
     onResetDynamicsAntiClip: () -> Unit = {},
+    spectrumState: StateFlow<SpectrumState>? = null,
+    hasRecordAudioPermission: Boolean = false,
+    onRequestRecordAudio: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val fallbackSpectrumFlow = remember { MutableStateFlow(SpectrumState()) }
+    val spectrum by (spectrumState ?: fallbackSpectrumFlow).collectAsStateWithLifecycle()
     val mbc = state.mbc
     val limiter = state.limiter
     val punchy = state.punchyDynamics
@@ -117,6 +127,14 @@ fun Rack2DynamicsScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (!hasRecordAudioPermission) {
+                    ConsoleActionButton(
+                        text = "IZINKAN MIC",
+                        accent = ConsolePalette.Pink,
+                        onClick = onRequestRecordAudio,
+                        modifier = Modifier.height(22.dp)
+                    )
+                }
                 PunchyModeChip(enabled = punchy.enabled, onClick = onTogglePunchy)
                 TogglePill(
                     text = if (state.clipGuardEnabled) "CLIP GUARD" else "CLIP OFF",
@@ -168,7 +186,9 @@ fun Rack2DynamicsScreen(
                             punchy.band0.ratio,
                             punchy.midHigh.thresholdDb,
                             punchy.midHigh.ratio
-                        )
+                        ),
+                        spectrumBands = spectrum.bands,
+                        ecoMode = state.batterySaverEnabled
                     )
                     DynamicsKnobGrid(
                         topRow = listOf(
@@ -271,7 +291,9 @@ fun Rack2DynamicsScreen(
                         kneeDb = 0f,
                         accent = ConsolePalette.Pink,
                         enabled = punchy.limiter.enabled,
-                        infoText = String.format(Locale.US, "CEIL %.1f dB  •  %.1f:1", punchy.limiter.thresholdDb, punchy.limiter.ratio)
+                        infoText = String.format(Locale.US, "CEIL %.1f dB  •  %.1f:1", punchy.limiter.thresholdDb, punchy.limiter.ratio),
+                        spectrumBands = spectrum.bands,
+                        ecoMode = state.batterySaverEnabled
                     )
                     DynamicsKnobGrid(
                         topRow = listOf(
@@ -362,7 +384,9 @@ fun Rack2DynamicsScreen(
                         kneeDb = mbc.kneeDb,
                         accent = ConsolePalette.Cyan,
                         enabled = mbc.enabled,
-                        infoText = String.format(Locale.US, "THR %.0f dB  •  %.1f:1", mbc.thresholdDb, mbc.ratio)
+                        infoText = String.format(Locale.US, "THR %.0f dB  •  %.1f:1", mbc.thresholdDb, mbc.ratio),
+                        spectrumBands = spectrum.bands,
+                        ecoMode = state.batterySaverEnabled
                     )
                     DynamicsKnobGrid(
                         topRow = listOf(
@@ -443,7 +467,9 @@ fun Rack2DynamicsScreen(
                         kneeDb = 0f,
                         accent = ConsolePalette.Pink,
                         enabled = limiter.enabled,
-                        infoText = String.format(Locale.US, "CEIL %.1f dB  •  %.1f:1", limiter.thresholdDb, limiter.ratio)
+                        infoText = String.format(Locale.US, "CEIL %.1f dB  •  %.1f:1", limiter.thresholdDb, limiter.ratio),
+                        spectrumBands = spectrum.bands,
+                        ecoMode = state.batterySaverEnabled
                     )
                     DynamicsKnobGrid(
                         topRow = listOf(
@@ -744,7 +770,7 @@ internal fun ConsoleStatusChip(text: String, ok: Boolean, accent: Color) {
     }
 }
 
-/** Kurva transfer kompresi/limiting (input -60..0 dB → output -60..0 dB). */
+/** Kurva transfer kompresi/limiting (input -60..0 dB → output -60..0 dB) + spectrum live. */
 @Composable
 private fun TransferCurve(
     thresholdDb: Float,
@@ -752,13 +778,15 @@ private fun TransferCurve(
     kneeDb: Float,
     accent: Color,
     enabled: Boolean,
-    infoText: String
+    infoText: String,
+    spectrumBands: List<Float> = emptyList(),
+    ecoMode: Boolean = false
 ) {
     val lineColor = if (enabled) accent else ConsolePalette.TextDim
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(60.dp)
             .clip(RoundedCornerShape(5.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF0A0B14), Color(0xFF05060B))))
             .border(1.dp, Color(0xFF252C3C), RoundedCornerShape(5.dp))
@@ -799,6 +827,34 @@ private fun TransferCurve(
             val plotH = (h - padTop - padBottom).coerceAtLeast(1f)
             fun xFor(db: Float) = padLeft + ((db + 60f) / 60f) * plotW
             fun yFor(db: Float) = padTop + (1f - (db + 60f) / 60f) * plotH
+
+            // Spectrum live di belakang kurva transfer
+            if (spectrumBands.isNotEmpty()) {
+                val barCount = if (ecoMode) 30 else 60
+                val gap = 0.5.dp.toPx()
+                val barWidth = ((plotW - gap * (barCount - 1)) / barCount).coerceAtLeast(1f)
+                val minBarHeight = 1.2.dp.toPx()
+                val lastIndex = spectrumBands.size - 1
+                val srcStep = lastIndex.toFloat() / (barCount - 1).coerceAtLeast(1)
+                for (i in 0 until barCount) {
+                    val srcPos = i * srcStep
+                    val srcIdx = srcPos.toInt().coerceIn(0, lastIndex)
+                    val nextIdx = (srcIdx + 1).coerceIn(0, lastIndex)
+                    val frac = srcPos - srcIdx
+                    val smooth = frac * frac * (3f - 2f * frac)
+                    val raw = (spectrumBands.getOrElse(srcIdx) { 0f } * (1f - smooth) +
+                        spectrumBands.getOrElse(nextIdx) { 0f } * smooth).coerceIn(0f, 1f)
+                    if (raw > 0.01f) {
+                        val barHeight = maxOf(raw * plotH, minBarHeight)
+                        val x = padLeft + i * (barWidth + gap)
+                        drawRect(
+                            color = spectrumMagnitudeColor(raw).copy(alpha = 0.36f),
+                            topLeft = Offset(x, padTop + plotH - barHeight),
+                            size = Size(barWidth, barHeight)
+                        )
+                    }
+                }
+            }
 
             // Grid
             val gridColor = Color(0xFF1B2230)

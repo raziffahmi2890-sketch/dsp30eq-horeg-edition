@@ -82,8 +82,10 @@ fun Rack5AnalyzerScreen(
         if (granted) {
             viewModel.syncSpectrumLifecycle(
                 eqVisible = state.selectedRack == RackId.EQ,
+                dynamicsVisible = state.selectedRack == RackId.DYNAMICS,
                 analyzerVisible = state.selectedRack == RackId.ANALYZER,
-                foreground = true
+                foreground = true,
+                fxVisible = state.selectedRack == RackId.FX
             )
         } else {
             viewModel.reportStatus("Izin RECORD_AUDIO ditolak; spectrum analyzer tidak aktif", isError = true)
@@ -478,7 +480,7 @@ private fun bucketMagnitude(index: Int): Float =
         SPECTRUM_WARM_THRESHOLD + (index - LOW_COLOR_BUCKETS + 0.5f) / HIGH_COLOR_BUCKETS * (1f - SPECTRUM_WARM_THRESHOLD)
     }
 
-private fun spectrumMagnitudeColor(v: Float): Color =
+internal fun spectrumMagnitudeColor(v: Float): Color =
     if (v > SPECTRUM_WARM_THRESHOLD) {
         lerp(ConsolePalette.Gold, ConsolePalette.Red, (v - SPECTRUM_WARM_THRESHOLD) / (1f - SPECTRUM_WARM_THRESHOLD))
     } else {
