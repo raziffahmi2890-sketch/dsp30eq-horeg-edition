@@ -112,8 +112,10 @@ fun DspHomeScreen(viewModel: DspViewModel) {
     LaunchedEffect(state.selectedRack, hasRecordAudioPermission, state.showEqSpectrumMeter, foreground) {
         viewModel.syncSpectrumLifecycle(
             eqVisible = state.selectedRack == RackId.EQ,
+            dynamicsVisible = state.selectedRack == RackId.DYNAMICS,
             analyzerVisible = state.selectedRack == RackId.ANALYZER,
-            foreground = foreground
+            foreground = foreground,
+            fxVisible = state.selectedRack == RackId.FX
         )
     }
 
@@ -225,6 +227,9 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 onToggleClipGuard = { viewModel.setClipGuardEnabled(!state.clipGuardEnabled) },
                                 onToggleBatterySaver = { viewModel.setBatterySaverEnabled(!state.batterySaverEnabled) },
                                 onResetDynamicsAntiClip = { viewModel.resetDynamicsAntiClip() },
+                                spectrumState = viewModel.spectrumState,
+                                hasRecordAudioPermission = hasRecordAudioPermission,
+                                onRequestRecordAudio = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             )
 
@@ -236,6 +241,9 @@ fun DspHomeScreen(viewModel: DspViewModel) {
                                 spatial8dSpeedHz = state.spatial8dSpeedHz,
                                 onToggleSpatial8d = { viewModel.setSpatial8dEnabled(!state.spatial8dEnabled) },
                                 onSpatial8dSpeedChange = { viewModel.setSpatial8dSpeed(it) },
+                                spectrumState = viewModel.spectrumState,
+                                hasRecordAudioPermission = hasRecordAudioPermission,
+                                onRequestRecordAudio = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             )
 

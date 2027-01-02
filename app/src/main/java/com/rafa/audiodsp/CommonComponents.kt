@@ -44,8 +44,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -174,12 +177,12 @@ fun ConsoleHeader(
             listOf(RackId.EQ, RackId.DYNAMICS, RackId.FX, RackId.PRESETS, RackId.ANALYZER, RackId.GUIDE).forEach { rack ->
                 val active = rack == selectedRack
                 val label = when (rack) {
-                    RackId.EQ -> "EQ"
-                    RackId.DYNAMICS -> "DYN"
-                    RackId.FX -> "FX"
-                    RackId.PRESETS -> "PRESET"
-                    RackId.ANALYZER -> "ANA"
-                    RackId.GUIDE -> "PAN"
+                    RackId.EQ -> "Equalizer"
+                    RackId.DYNAMICS -> "Dynamics"
+                    RackId.FX -> "Effects"
+                    RackId.PRESETS -> "Presets"
+                    RackId.ANALYZER -> "Analyzer"
+                    RackId.GUIDE -> "Panduan"
                     else -> ""
                 }
                 Box(
@@ -188,16 +191,14 @@ fun ConsoleHeader(
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(4.dp))
                         .background(if (active) Color(0xCC55151F) else Color.Transparent)
-                        .clickable { onSelectRack(rack) },
+                        .clickable { onSelectRack(rack) }
+                        .semantics { contentDescription = label },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = label,
+                    RackNavIcon(
+                        rack = rack,
                         color = if (active) ConsolePalette.ActiveRed else ConsolePalette.TextMuted,
-                        fontSize = if (compact) 4.5.sp else 5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        size = if (compact) 12.dp else 15.dp
                     )
                 }
             }
@@ -214,15 +215,13 @@ fun ConsoleHeader(
                         topColor = if (settingsActive) Color(0xCC55151F) else Color(0xCC1C2030),
                         bottomColor = Color(0xCC10131F)
                     )
-                    .clickable(onClick = onSettingsClick),
+                    .clickable(onClick = onSettingsClick)
+                    .semantics { contentDescription = "Pengaturan" },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    "SET",
+                SettingsNavIcon(
                     color = if (settingsActive) ConsolePalette.ActiveRed else ConsolePalette.TextMuted,
-                    fontSize = 5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
+                    size = if (compact) 12.dp else 15.dp
                 )
             }
         }
@@ -336,6 +335,154 @@ fun ConsoleHeader(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Ikon navigasi rack (tanpa teks) untuk header konsol. */
+@Composable
+private fun RackNavIcon(rack: RackId, color: Color, size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = 1.5.dp.toPx()
+        when (rack) {
+            RackId.EQ -> {
+                // Tiga fader vertikal dengan knob
+                val xs = listOf(0.22f, 0.5f, 0.78f).map { it * w }
+                val knobs = listOf(0.36f, 0.64f, 0.44f).map { it * h }
+                xs.forEachIndexed { index, x ->
+                    drawLine(
+                        color = color.copy(alpha = 0.55f),
+                        start = androidx.compose.ui.geometry.Offset(x, 0.12f * h),
+                        end = androidx.compose.ui.geometry.Offset(x, 0.88f * h),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(color = color, radius = 1.9.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, knobs[index]))
+                }
+            }
+            RackId.DYNAMICS -> {
+                // Kurva kompresi (transfer curve)
+                val path = Path().apply {
+                    moveTo(0.14f * w, 0.84f * h)
+                    lineTo(0.52f * w, 0.48f * h)
+                    lineTo(0.86f * w, 0.40f * h)
+                }
+                drawPath(path, color = color.copy(alpha = 0.55f), style = Stroke(stroke * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, color = color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawLine(
+                    color = color.copy(alpha = 0.45f),
+                    start = androidx.compose.ui.geometry.Offset(0.14f * w, 0.16f * h),
+                    end = androidx.compose.ui.geometry.Offset(0.14f * w, 0.84f * h),
+                    strokeWidth = stroke * 0.7f,
+                    cap = StrokeCap.Round
+                )
+                drawCircle(color = color, radius = 1.8.dp.toPx(), center = androidx.compose.ui.geometry.Offset(0.52f * w, 0.48f * h))
+            }
+            RackId.FX -> {
+                // Sparkle utama + sparkle kecil
+                fun star(cx: Float, cy: Float, r: Float, inner: Float): Path = Path().apply {
+                    moveTo(cx, cy - r)
+                    lineTo(cx + inner, cy - inner)
+                    lineTo(cx + r, cy)
+                    lineTo(cx + inner, cy + inner)
+                    lineTo(cx, cy + r)
+                    lineTo(cx - inner, cy + inner)
+                    lineTo(cx - r, cy)
+                    lineTo(cx - inner, cy - inner)
+                    close()
+                }
+                drawPath(star(0.52f * w, 0.50f * h, 0.36f * w, 0.12f * w), color = color)
+                drawPath(star(0.84f * w, 0.20f * h, 0.17f * w, 0.06f * w), color = color.copy(alpha = 0.8f))
+            }
+            RackId.PRESETS -> {
+                // Bookmark / preset slot
+                val path = Path().apply {
+                    moveTo(0.24f * w, 0.14f * h)
+                    lineTo(0.76f * w, 0.14f * h)
+                    lineTo(0.76f * w, 0.88f * h)
+                    lineTo(0.50f * w, 0.68f * h)
+                    lineTo(0.24f * w, 0.88f * h)
+                    close()
+                }
+                drawPath(path, color = color.copy(alpha = 0.18f))
+                drawPath(path, color = color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            RackId.ANALYZER -> {
+                // Bar spectrum
+                val heights = listOf(0.48f, 0.72f, 0.36f, 0.60f, 0.30f)
+                val baseY = 0.86f * h
+                heights.forEachIndexed { index, frac ->
+                    val x = (0.16f + index * 0.17f) * w
+                    drawLine(
+                        color = color,
+                        start = androidx.compose.ui.geometry.Offset(x, baseY),
+                        end = androidx.compose.ui.geometry.Offset(x, (0.12f + (1f - frac) * 0.74f) * h),
+                        strokeWidth = 1.9.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            RackId.GUIDE -> {
+                // Buku panduan terbuka
+                val left = Path().apply {
+                    moveTo(0.50f * w, 0.28f * h)
+                    cubicTo(0.40f * w, 0.18f * h, 0.28f * w, 0.18f * h, 0.14f * w, 0.24f * h)
+                    lineTo(0.14f * w, 0.78f * h)
+                    cubicTo(0.28f * w, 0.72f * h, 0.40f * w, 0.74f * h, 0.50f * w, 0.84f * h)
+                    close()
+                }
+                val right = Path().apply {
+                    moveTo(0.50f * w, 0.28f * h)
+                    cubicTo(0.60f * w, 0.18f * h, 0.72f * w, 0.18f * h, 0.86f * w, 0.24f * h)
+                    lineTo(0.86f * w, 0.78f * h)
+                    cubicTo(0.72f * w, 0.72f * h, 0.60f * w, 0.74f * h, 0.50f * w, 0.84f * h)
+                    close()
+                }
+                drawPath(left, color = color.copy(alpha = 0.16f))
+                drawPath(right, color = color.copy(alpha = 0.16f))
+                val bookStroke = Stroke(stroke * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawPath(left, color = color, style = bookStroke)
+                drawPath(right, color = color, style = bookStroke)
+                drawLine(
+                    color = color,
+                    start = androidx.compose.ui.geometry.Offset(0.50f * w, 0.28f * h),
+                    end = androidx.compose.ui.geometry.Offset(0.50f * w, 0.84f * h),
+                    strokeWidth = stroke * 0.8f,
+                    cap = StrokeCap.Round
+                )
+            }
+            else -> Unit
+        }
+    }
+}
+
+/** Ikon gerigi untuk tombol pengaturan. */
+@Composable
+private fun SettingsNavIcon(color: Color, size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val stroke = 1.4.dp.toPx()
+        val outer = 0.27f * w
+        val inner = 0.11f * w
+        drawCircle(color = color, radius = outer, center = androidx.compose.ui.geometry.Offset(cx, cy), style = Stroke(stroke))
+        drawCircle(color = color, radius = inner, center = androidx.compose.ui.geometry.Offset(cx, cy), style = Stroke(stroke))
+        val teeth = 8
+        for (i in 0 until teeth) {
+            val angle = (Math.PI * 2.0 * i / teeth).toFloat()
+            val cos = kotlin.math.cos(angle)
+            val sin = kotlin.math.sin(angle)
+            drawLine(
+                color = color,
+                start = androidx.compose.ui.geometry.Offset(cx + cos * outer, cy + sin * outer),
+                end = androidx.compose.ui.geometry.Offset(cx + cos * (outer + 0.12f * w), cy + sin * (outer + 0.12f * w)),
+                strokeWidth = 1.5.dp.toPx(),
+                cap = StrokeCap.Round
+            )
         }
     }
 }
